@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  Info,
   Lock,
   Minus,
   Moon,
@@ -97,8 +98,28 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [copiedSlotId, setCopiedSlotId] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const infoRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!infoOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (infoRef.current && !infoRef.current.contains(e.target as Node)) {
+        setInfoOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoOpen(false);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [infoOpen]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -399,8 +420,8 @@ export default function App() {
       <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col lg:flex-row">
         {/* Left column: Wordmark · Gemstone Rail · Minimal Controls */}
         <aside className="z-20 flex w-full shrink-0 flex-col justify-between px-6 pb-4 pt-6 lg:w-[320px] lg:px-10 lg:py-9 xl:w-[360px]">
-          {/* Top-left brand mark */}
-          <div>
+          {/* Top-left brand mark + info popover */}
+          <div ref={infoRef} className="relative flex w-fit items-center gap-2">
             <button
               type="button"
               onClick={handleResetDefault}
@@ -409,6 +430,29 @@ export default function App() {
             >
               DROOZY
             </button>
+            <button
+              type="button"
+              onClick={() => setInfoOpen((open) => !open)}
+              aria-label="About Droozy"
+              aria-expanded={infoOpen}
+              aria-controls="droozy-info-popover"
+              className={`theme-subtle flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-100 ${
+                infoOpen ? 'opacity-100' : 'opacity-70'
+              }`}
+            >
+              <Info className="h-[15px] w-[15px]" strokeWidth={1.75} />
+            </button>
+
+            {infoOpen && (
+              <div
+                id="droozy-info-popover"
+                role="dialog"
+                aria-label="About Droozy"
+                className="theme-border absolute left-0 top-full z-40 mt-2.5 w-[264px] rounded-xl border bg-[var(--theme-bg)] px-4 py-3 text-[13px] leading-[1.5] shadow-lg shadow-black/10 dark:shadow-black/40"
+              >
+                An experimental colour palette generator, inspired by lucky dip crystal confetti.
+              </div>
+            )}
           </div>
 
           {/* Vertically centered 6-tier gemstone rail */}
@@ -605,6 +649,16 @@ export default function App() {
           />
         </main>
       </div>
+
+      {/* Subtle bottom-right creator credit */}
+      <a
+        href="https://jododd.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="theme-subtle absolute bottom-5 right-6 z-20 text-[12px] font-normal tracking-[0.01em] underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-[var(--theme-fg)] hover:decoration-current lg:bottom-8 lg:right-10"
+      >
+        Jo Dodd
+      </a>
 
       {/* Drawers & Modals */}
       <GemPickerDrawer
