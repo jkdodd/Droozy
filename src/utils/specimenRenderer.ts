@@ -95,13 +95,39 @@ export const LUCKY_IMAGE_SPECS = {
   skull: { src: '/src/assets/images/lucky_skull_1797779665985.jpg', mode: 'single' },
 } as const satisfies Record<string, LuckyAssetSpec>;
 
+// 4 ultra-clean hand-drawn tiny crystal confetti chip illustrations (2 Smooth, 2 Rough — readable down to ~20px)
+type ChipAssetSpec =
+  | { src: string; mode: 'single' }
+  | { src: string; mode: 'half'; half: 'left' | 'right' };
+
+export const CHIP_IMAGE_SPECS = {
+  pebble: {
+    src: '/src/assets/images/chip_sheet_pebble_splinter_1797800611400.jpg',
+    mode: 'half',
+    half: 'left',
+  },
+  splinter: {
+    src: '/src/assets/images/chip_sheet_pebble_splinter_1797800611400.jpg',
+    mode: 'half',
+    half: 'right',
+  },
+  river: { src: '/src/assets/images/chip_river_1797802659160.jpg', mode: 'single' },
+  shard: {
+    src: '/src/assets/images/chip_sheet_bean_shard_1797801185663.jpg',
+    mode: 'half',
+    half: 'right',
+  },
+} as const satisfies Record<string, ChipAssetSpec>;
+
 export type RoughAssetKey = keyof typeof SPECIMEN_IMAGE_PATHS;
 export type SmoothShapeKey = keyof typeof SMOOTH_IMAGE_SPECS;
 export type LuckyShapeKey = keyof typeof LUCKY_IMAGE_SPECS;
+export type ChipShapeKey = keyof typeof CHIP_IMAGE_SPECS;
 type AssetCacheKey =
   | RoughAssetKey
   | `smooth_${SmoothShapeKey}`
-  | `lucky_${LuckyShapeKey}`;
+  | `lucky_${LuckyShapeKey}`
+  | `chip_${ChipShapeKey}`;
 
 export const LUCKY_SHAPE_POOL: LuckyShapeKey[] = [
   'worry',
@@ -748,6 +774,33 @@ export function loadLuckyAsset(shape: LuckyShapeKey): Promise<KeyedSpecimenAsset
   return promise;
 }
 
+export function loadChipAsset(shape: ChipShapeKey): Promise<KeyedSpecimenAsset | null> {
+  const cacheKey: AssetCacheKey = `chip_${shape}`;
+  const existing = assetCache.get(cacheKey);
+  if (existing) return Promise.resolve(existing);
+
+  const pending = assetPromises.get(cacheKey);
+  if (pending) return pending;
+
+  const spec: ChipAssetSpec = CHIP_IMAGE_SPECS[shape];
+  const promise = loadRawImage(spec.src).then((img) => {
+    if (!img) return null;
+    try {
+      const asset =
+        spec.mode === 'single'
+          ? extractSingleMatchedAsset(cacheKey, img)
+          : extractSplitHalfAsset(cacheKey, img, spec.half);
+      assetCache.set(cacheKey, asset);
+      return asset;
+    } catch {
+      return null;
+    }
+  });
+
+  assetPromises.set(cacheKey, promise);
+  return promise;
+}
+
 export function preloadAllSpecimenAssets(): void {
   (Object.keys(SPECIMEN_IMAGE_PATHS) as RoughAssetKey[]).forEach((k) => {
     void loadRoughAsset(k);
@@ -757,6 +810,9 @@ export function preloadAllSpecimenAssets(): void {
   });
   (Object.keys(LUCKY_IMAGE_SPECS) as LuckyShapeKey[]).forEach((l) => {
     void loadLuckyAsset(l);
+  });
+  (Object.keys(CHIP_IMAGE_SPECS) as ChipShapeKey[]).forEach((c) => {
+    void loadChipAsset(c);
   });
 }
 
@@ -964,10 +1020,12 @@ export async function renderSpecimenPhotoToElement(
   darkMode: boolean,
   isCancelled: () => boolean,
   luckyShape?: LuckyShapeKey,
-  roughAssetOverride?: RoughAssetKey
+  roughAssetOverride?: RoughAssetKey,
+  chipShape?: ChipShapeKey
 ): Promise<boolean> {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const res = Math.max(160, Math.min(640, Math.round(displaySize * dpr)));
+  const minRes = chipShape ? 96 : 160;
+  const res = Math.max(minRes, Math.min(640, Math.round(displaySize * dpr)));
   canvas.width = res;
   canvas.height = res;
   const ctx = canvas.getContext('2d');
@@ -976,6 +1034,18 @@ export async function renderSpecimenPhotoToElement(
   ctx.imageSmoothingQuality = 'high';
 
   const flipX = seed % 2 === 1;
+
+  if (chipShape) {
+    const asset = await loadChipAsset(chipShape);
+    if (!asset || isCancelled()) return false;
+    // Match finish naturally: Smooth chips ('pebble', 'river') use Smooth wash; Rough chips ('splinter', 'shard') use firmer Rough curve
+    const chipTexture: TextureMode =
+      chipShape === 'pebble' || chipShape === 'river' ? 'polished' : 'rough';
+    const src = buildMonotonePhotoPrint(asset, gem, chipTexture, darkMode, flipX, seed, res);
+    ctx.clearRect(0, 0, res, res);
+    ctx.drawImage(src, 0, 0, res, res);
+    return true;
+  }
 
   if (luckyShape) {
     const asset = await loadLuckyAsset(luckyShape);

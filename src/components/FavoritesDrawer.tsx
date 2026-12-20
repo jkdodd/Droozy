@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, Bookmark, Trash2, X } from 'lucide-react';
 import {
+  EXAMPLE_PALETTES,
   PaletteSlot,
   SavedPalette,
   getGemById,
@@ -113,10 +114,10 @@ export function FavoritesDrawer({
           </div>
         </form>
 
-        {/* Saved list */}
+        {/* Saved & example lists */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {saved.length === 0 ? (
-            <div className="flex h-48 flex-col items-center justify-center text-center">
+            <div className="flex flex-col items-center justify-center py-6 text-center">
               <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
                 No favourites yet
               </p>
@@ -134,7 +135,7 @@ export function FavoritesDrawer({
                         {palette.name}
                       </div>
                       <div className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                        {palette.slots.length} gems · {palette.texture} ·{' '}
+                        {palette.slots.length} gems · {palette.texture === 'polished' ? 'smooth' : 'rough'} ·{' '}
                         {new Date(palette.createdAt).toLocaleDateString(undefined, {
                           month: 'short',
                           day: 'numeric',
@@ -183,6 +184,56 @@ export function FavoritesDrawer({
               ))}
             </ul>
           )}
+
+          {/* Curated example palettes */}
+          <div className="mt-6 border-t border-neutral-200 pt-5 dark:border-neutral-800">
+            <h3 className="text-xs font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
+              Example palettes
+            </h3>
+            <ul className="mt-3 divide-y divide-neutral-200 dark:divide-neutral-800">
+              {EXAMPLE_PALETTES.map((palette) => (
+                <li key={palette.id} className="py-3.5 first:pt-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                        {palette.name}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                        {palette.slots.length} gems · {palette.texture === 'polished' ? 'smooth' : 'rough'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onLoad(palette)}
+                      title={`Load ${palette.name}`}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-neutral-200 px-2 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-500"
+                    >
+                      Load
+                      <ArrowUpRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    {palette.slots.map((slot) => {
+                      const gem = getGemById(slot.gemId);
+                      const isLight = getRelativeLuminance(gem.hex) > 0.85;
+                      return (
+                        <div
+                          key={slot.slotId}
+                          title={`${gem.name} (${gem.hex})`}
+                          className={`h-5 flex-1 rounded-md ${
+                            isLight
+                              ? 'border border-neutral-300 dark:border-neutral-600'
+                              : 'border border-black/5 dark:border-white/10'
+                          }`}
+                          style={{ backgroundColor: gem.hex }}
+                        />
+                      );
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </aside>
     </div>

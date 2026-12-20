@@ -2166,6 +2166,69 @@ export const DEFAULT_PALETTE_SLOTS: PaletteSlot[] = [
   { slotId: 'slot-black', tier: 'black', label: 'Black', gemId: 'hematite', locked: false },
 ];
 
+function makeSixTierSlots(
+  white: string,
+  light: string,
+  bright: string,
+  medium: string,
+  dark: string,
+  black: string
+): PaletteSlot[] {
+  return [
+    { slotId: 'slot-white', tier: 'white', label: 'White', gemId: white, locked: false },
+    { slotId: 'slot-light', tier: 'light', label: 'Light', gemId: light, locked: false },
+    { slotId: 'slot-bright', tier: 'bright', label: 'Bright', gemId: bright, locked: false },
+    { slotId: 'slot-medium', tier: 'medium', label: 'Medium', gemId: medium, locked: false },
+    { slotId: 'slot-dark', tier: 'dark', label: 'Dark', gemId: dark, locked: false },
+    { slotId: 'slot-black', tier: 'black', label: 'Black', gemId: black, locked: false },
+  ];
+}
+
+export const EXAMPLE_PALETTES: SavedPalette[] = [
+  {
+    id: 'example-moss-boss',
+    name: 'Moss Boss',
+    texture: 'rough',
+    createdAt: 0,
+    slots: makeSixTierSlots('apophyllite', 'prehnite', 'peridot', 'unakite', 'moss-agate', 'nuummite'),
+  },
+  {
+    id: 'example-pixie-dust',
+    name: 'Pixie Dust',
+    texture: 'polished',
+    createdAt: 0,
+    slots: makeSixTierSlots('petalite', 'kunzite', 'rubellite', 'charoite', 'dark-amethyst', 'jet'),
+  },
+  {
+    id: 'example-aqua-splash',
+    name: 'Aqua Splash',
+    texture: 'polished',
+    createdAt: 0,
+    slots: makeSixTierSlots('selenite', 'larimar', 'turquoise', 'amazonite', 'indicolite', 'shungite'),
+  },
+  {
+    id: 'example-ancient-abode',
+    name: 'Ancient Abode',
+    texture: 'rough',
+    createdAt: 0,
+    slots: makeSixTierSlots('alabaster', 'peach-moonstone', 'spessartine', 'sunstone', 'bronzite', 'black-tourmaline'),
+  },
+  {
+    id: 'example-space-captain',
+    name: 'Space Captain',
+    texture: 'polished',
+    createdAt: 0,
+    slots: makeSixTierSlots('moonstone', 'celestine', 'tanzanite', 'iolite', 'sodalite', 'black-spinel'),
+  },
+  {
+    id: 'example-chocolate-teapot',
+    name: 'Chocolate Teapot',
+    texture: 'polished',
+    createdAt: 0,
+    slots: makeSixTierSlots('freshwater-pearl', 'citrine-mist', 'citrine', 'tigers-eye', 'smoky-quartz', 'black-tourmaline'),
+  },
+];
+
 export const EXTRA_TIER_SEQUENCE: TierKey[] = ['bright', 'medium', 'light'];
 
 export function getGemById(id: string): Gemstone {
@@ -2444,4 +2507,178 @@ export function generateExport(
   <text x="${width - 48}" y="54" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#737373">${texture === 'polished' ? 'Smooth finish' : 'Rough finish'} · ${entries.length} specimens</text>
 ${swatches}
 </svg>`;
+}
+
+// Mineral-specific colour associations for boundary hues & classic trade names
+const COLOUR_KEYWORD_OVERRIDES: Record<string, string[]> = {
+  ruby: ['red', 'crimson', 'ruby', 'magenta'],
+  carnelian: ['red', 'orange', 'terracotta', 'rust'],
+  'red-jasper': ['red', 'terracotta', 'rust', 'brown'],
+  garnet: ['red', 'burgundy', 'maroon', 'wine', 'crimson'],
+  'burgundy-garnet': ['red', 'burgundy', 'maroon', 'wine', 'crimson'],
+  'mahogany-obsidian': ['red', 'brown', 'mahogany', 'rust', 'chestnut'],
+  spessartine: ['orange', 'red', 'rust', 'vermilion'],
+  'fire-opal': ['orange', 'red', 'coral'],
+  rhodochrosite: ['pink', 'red', 'rose', 'coral'],
+  rhodonite: ['pink', 'rose', 'red', 'mauve'],
+  rubellite: ['pink', 'magenta', 'red', 'berry', 'fuchsia'],
+  'rose-quartz': ['pink', 'rose', 'blush'],
+  'pink-opal': ['pink', 'rose', 'blush'],
+  morganite: ['pink', 'peach', 'coral', 'rose'],
+  'peach-moonstone': ['peach', 'orange', 'pink', 'cream', 'apricot'],
+  sunstone: ['orange', 'copper', 'peach', 'terracotta'],
+  amber: ['orange', 'amber', 'brown', 'gold', 'honey'],
+  'tigers-eye': ['brown', 'gold', 'amber', 'yellow', 'bronze'],
+  citrine: ['yellow', 'gold', 'amber', 'honey'],
+  heliodor: ['yellow', 'gold'],
+  'citrine-mist': ['yellow', 'cream', 'butter', 'gold'],
+  pyrite: ['gold', 'brass', 'olive', 'yellow', 'brown', 'metallic'],
+  bronzite: ['brown', 'bronze', 'espresso'],
+  'smoky-quartz': ['brown', 'taupe', 'smoke', 'grey', 'gray'],
+  pietersite: ['brown', 'blue', 'gold', 'bronze'],
+  unakite: ['green', 'olive', 'moss', 'pink'],
+  prehnite: ['green', 'lime', 'sage', 'mint'],
+  'green-aventurine': ['green', 'mint', 'sage'],
+  peridot: ['green', 'lime', 'chartreuse', 'olive'],
+  malachite: ['green', 'teal', 'emerald'],
+  emerald: ['green', 'emerald'],
+  'nephrite-jade': ['green', 'jade', 'forest'],
+  'green-fluorite': ['green', 'teal', 'mint'],
+  'moss-agate': ['green', 'forest', 'moss'],
+  bloodstone: ['green', 'teal', 'forest', 'red'],
+  serpentine: ['green', 'olive', 'sage'],
+  amazonite: ['teal', 'turquoise', 'green', 'blue', 'aqua'],
+  aquamarine: ['aqua', 'turquoise', 'teal', 'blue', 'cyan', 'mint'],
+  turquoise: ['turquoise', 'teal', 'cyan', 'blue', 'aqua'],
+  chrysocolla: ['teal', 'turquoise', 'cyan', 'blue'],
+  larimar: ['blue', 'aqua', 'turquoise', 'cyan'],
+  indicolite: ['teal', 'blue', 'indigo', 'cyan'],
+  angelite: ['blue', 'sky', 'periwinkle'],
+  celestine: ['blue', 'sky'],
+  chalcedony: ['blue', 'grey', 'gray', 'slate'],
+  kyanite: ['blue', 'cobalt', 'royal'],
+  azurite: ['blue', 'cobalt', 'royal', 'navy'],
+  'blue-sapphire': ['blue', 'navy', 'royal'],
+  'lapis-lazuli': ['blue', 'navy', 'indigo', 'royal'],
+  sodalite: ['blue', 'navy', 'denim'],
+  labradorite: ['blue', 'grey', 'gray', 'slate', 'teal'],
+  slate: ['grey', 'gray', 'slate', 'blue', 'charcoal'],
+  tanzanite: ['blue', 'purple', 'violet', 'indigo', 'periwinkle'],
+  iolite: ['blue', 'purple', 'violet', 'indigo'],
+  fluorite: ['purple', 'violet', 'indigo'],
+  amethyst: ['purple', 'violet'],
+  'dark-amethyst': ['purple', 'violet', 'plum', 'aubergine'],
+  charoite: ['purple', 'violet', 'lavender'],
+  kunzite: ['pink', 'lavender', 'lilac', 'purple'],
+  lepidolite: ['purple', 'lavender', 'lilac', 'pink'],
+  petalite: ['white', 'pink', 'lavender', 'clear'],
+  scolecite: ['white', 'cream', 'pink', 'ivory'],
+  apophyllite: ['white', 'mint', 'green', 'clear'],
+  moonstone: ['white', 'blue', 'silver', 'grey', 'gray', 'clear'],
+  diamond: ['white', 'clear', 'silver', 'blue'],
+  selenite: ['white', 'clear', 'ivory', 'silver'],
+  'snow-quartz': ['white', 'cream', 'ivory'],
+  howlite: ['white', 'cream', 'grey', 'gray', 'ivory'],
+  'white-opal': ['white', 'cream', 'ivory', 'pearl'],
+  calcite: ['white', 'cream', 'ivory', 'clear'],
+  alabaster: ['white', 'cream', 'ivory', 'beige'],
+  'freshwater-pearl': ['white', 'pearl', 'cream', 'ivory'],
+  hematite: ['black', 'grey', 'gray', 'charcoal', 'silver'],
+  obsidian: ['black', 'charcoal'],
+  'black-tourmaline': ['black', 'charcoal'],
+  onyx: ['black', 'charcoal'],
+  shungite: ['black', 'charcoal'],
+  jet: ['black', 'charcoal'],
+  'snowflake-obsidian': ['black', 'charcoal', 'grey', 'gray', 'white'],
+  'black-spinel': ['black', 'charcoal', 'navy'],
+  nuummite: ['black', 'charcoal', 'green'],
+  basalt: ['black', 'charcoal', 'grey', 'gray', 'slate'],
+};
+
+export function getGemColourKeywords(gem: Gemstone): string[] {
+  const words = new Set<string>();
+  const { h, s, l } = hexToHsl(gem.hex);
+
+  // Tone / lightness descriptors
+  if (gem.tier === 'white' || l >= 90) {
+    words.add('white');
+    words.add('pale');
+    words.add('light');
+    if (h >= 20 && h <= 65 && s >= 12) words.add('cream');
+    if (h >= 20 && h <= 65 && s >= 12) words.add('ivory');
+  } else if (gem.tier === 'black' || l <= 14) {
+    words.add('black');
+    words.add('dark');
+    words.add('charcoal');
+  } else if (l >= 70) {
+    words.add('light');
+    words.add('pale');
+    words.add('pastel');
+  } else if (l <= 30) {
+    words.add('dark');
+    words.add('deep');
+  }
+
+  // Neutral grey/silver vs chromatic hues
+  if (s <= 14 && l > 14 && l < 90) {
+    words.add('grey');
+    words.add('gray');
+    if (l >= 55) words.add('silver');
+  } else if (l > 12 && l < 91 && s > 14) {
+    if (h >= 340 || h <= 14) {
+      if (l >= 55 && s < 72) {
+        words.add('pink');
+        words.add('rose');
+      } else {
+        words.add('red');
+      }
+      if (l <= 32) words.add('burgundy');
+    } else if (h > 14 && h <= 38) {
+      if (l >= 74) {
+        words.add('peach');
+        words.add('orange');
+      } else if (l <= 36 && s < 55) {
+        words.add('brown');
+      } else {
+        words.add('orange');
+      }
+    } else if (h > 38 && h <= 62) {
+      if (l <= 34) {
+        words.add('brown');
+        words.add('gold');
+      } else {
+        words.add('yellow');
+        words.add('gold');
+      }
+    } else if (h > 62 && h <= 165) {
+      words.add('green');
+      if (h <= 95) words.add('olive');
+    } else if (h > 165 && h <= 198) {
+      words.add('teal');
+      words.add('turquoise');
+      words.add('cyan');
+      words.add('aqua');
+    } else if (h > 198 && h <= 248) {
+      words.add('blue');
+      if (l <= 28) words.add('navy');
+    } else if (h > 248 && h <= 305) {
+      words.add('purple');
+      words.add('violet');
+      if (l >= 72) words.add('lavender');
+    } else if (h > 305 && h < 340) {
+      words.add('pink');
+      words.add('magenta');
+    }
+  }
+
+  const overrides = COLOUR_KEYWORD_OVERRIDES[gem.id];
+  if (overrides) {
+    for (const kw of overrides) words.add(kw);
+  }
+
+  // Keep British/US grey spelling synced automatically
+  if (words.has('grey')) words.add('gray');
+  if (words.has('gray')) words.add('grey');
+
+  return Array.from(words);
 }

@@ -10,6 +10,7 @@ import {
 } from '../data/gemstones';
 import { SpecimenCanvas } from './SpecimenCanvas';
 import {
+  ChipShapeKey,
   LUCKY_SHAPE_LABELS,
   LUCKY_SHAPE_POOL,
   LuckyShapeKey,
@@ -186,6 +187,109 @@ function rollTranslucentMap(
     map.set(nodes[nodeIdx].id, Number(alpha.toFixed(3)));
   }
   return map;
+}
+
+interface PlacedChip {
+  id: string;
+  x: number;
+  y: number;
+  size: number;
+  r: number;
+  rot: number;
+  slotIndex: number;
+  seed: number;
+  chipShape: ChipShapeKey;
+}
+
+function resolveTinyChips(
+  nodes: PackedNode[],
+  slots: PaletteSlot[],
+  texture: TextureMode,
+  layoutSeed: number
+): PlacedChip[] {
+  if (slots.length === 0) return [];
+  const isRough = texture === 'rough';
+  const chipPool: ChipShapeKey[] = isRough ? ['splinter', 'shard'] : ['pebble', 'river'];
+  const hash = (salt: number) => {
+    const n = Math.sin((layoutSeed + 1) * 67.3 + salt * 419.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+
+  // Strictly 0–7 tiny crystal confetti chips per cluster (4–7 target so gaps feel playfully sprinkled)
+  const targetCount = 4 + Math.floor(hash(61) * 4);
+  const placed: PlacedChip[] = [];
+  const stoneGap = isRough ? 0.5 : 0.75;
+  const chipGap = 3.2;
+
+  // Prefer slightly brighter/mid slots for cheerful little confetti flecks, while keeping full palette variety
+  const slotCount = slots.length;
+  const maxAttempts = 280;
+  const goldenAngle = 2.399963229728653;
+  const baseAngle = hash(63) * Math.PI * 2;
+  const poolOffset = hash(65) > 0.5 ? 1 : 0;
+
+  for (let attempt = 0; attempt < maxAttempts && placed.length < targetCount; attempt++) {
+    const size = 4.4 + hash(70 + attempt * 3) * 2.2;
+    const r = size * 0.36;
+    // Spread candidates across the full circular dish (including airy pockets near the dotted ring)
+    const frac = (attempt + 0.5) / maxAttempts;
+    const dist = 10 + Math.sqrt(frac) * 34.5;
+    const ang = baseAngle + attempt * goldenAngle + (hash(90 + attempt * 5) - 0.5) * 0.38;
+    const x = 50 + Math.cos(ang) * dist;
+    const y = 50 + Math.sin(ang) * dist;
+
+    // Ensure clean clearance against every main specimen collision disc
+    let clear = true;
+    for (let i = 0; i < nodes.length && clear; i++) {
+      const node = nodes[i];
+      const maxReach = node.outerR + r + stoneGap;
+      const bdx = x - node.x;
+      const bdy = y - node.y;
+      if (bdx * bdx + bdy * bdy > maxReach * maxReach) continue;
+      for (let d = 0; d < node.discs.length; d++) {
+        const disc = node.discs[d];
+        const minDist = disc.r + r + stoneGap;
+        const dx = x - (node.x + disc.ox);
+        const dy = y - (node.y + disc.oy);
+        if (dx * dx + dy * dy < minDist * minDist) {
+          clear = false;
+          break;
+        }
+      }
+    }
+    if (!clear) continue;
+
+    // Ensure generous breathing room between chips so confetti stays airy and natural
+    for (let c = 0; c < placed.length; c++) {
+      const other = placed[c];
+      const minDist = other.r + r + chipGap;
+      const dx = x - other.x;
+      const dy = y - other.y;
+      if (dx * dx + dy * dy < minDist * minDist) {
+        clear = false;
+        break;
+      }
+    }
+    if (!clear) continue;
+
+    const k = placed.length;
+    const rot = Math.round(hash(110 + k * 19) * 360);
+    const slotIndex = (Math.floor(hash(130 + k * 23) * slotCount) + k) % slotCount;
+    const chipShape = chipPool[(k + poolOffset) % chipPool.length];
+    placed.push({
+      id: `chip-${k}`,
+      x,
+      y,
+      size,
+      r,
+      rot,
+      slotIndex,
+      seed: 300 + layoutSeed * 17 + k * 37,
+      chipShape,
+    });
+  }
+
+  return placed;
 }
 
 function buildCollisionDiscs(
@@ -819,6 +923,11 @@ export function SpecimenCollage({
     [packedNodes, slots, layoutSeed]
   );
 
+  const chips = useMemo(
+    () => resolveTinyChips(packedNodes, slots, texture, layoutSeed),
+    [packedNodes, slots, texture, layoutSeed]
+  );
+
   const items = useMemo(() => {
     return packedNodes.map((node) => {
       const idx = node.resolvedSlotIndex;
@@ -998,6 +1107,68 @@ export function SpecimenCollage({
                     </>
                   )}
                 </div>
+              </div>
+            </button>
+          );
+        })}
+
+        {/* Tiny non-overlapping crystal confetti chips tucked into open dish pockets (max 7) */}
+        {chips.map((chip, index) => {
+          const slot = slots[chip.slotIndex] ?? slots[0];
+          if (!slot) return null;
+          const gem = getGemById(slot.gemId);
+          const isHighlighted = activeSlotId === slot.slotId;
+          const isDimmed = activeSlotId !== null && !isHighlighted;
+          const rotRad = (chip.rot * Math.PI) / 180;
+          const dropDist = 16 + (index % 3) * 4;
+          const dropX = -Math.sin(rotRad) * dropDist;
+          const dropY = -Math.cos(rotRad) * dropDist;
+          const dropTilt = ((chip.seed % 9) - 4) * 3.5;
+          const dropDelay = Math.round(280 + index * 38);
+
+          return (
+            <button
+              key={`${chip.id}-${layoutSeed}-${texture}`}
+              type="button"
+              onMouseEnter={() => onHoverSlot(slot.slotId)}
+              onMouseLeave={() => onHoverSlot(null)}
+              onFocus={() => onHoverSlot(slot.slotId)}
+              onBlur={() => onHoverSlot(null)}
+              onClick={() => onSelectSlot(slot.slotId)}
+              aria-label={`Inspect or replace ${gem.name} crystal chip (${slot.label})`}
+              className="group absolute focus-visible:outline-none"
+              style={{
+                left: `${chip.x}%`,
+                top: `${chip.y}%`,
+                width: `${chip.size}%`,
+                height: `${chip.size}%`,
+                zIndex: isHighlighted ? 28 : 12,
+                transform: `translate(-50%, -50%) rotate(${chip.rot}deg) scale(${
+                  isHighlighted ? 1.18 : 1
+                })`,
+                opacity: isDimmed ? 0.28 : 1,
+                transition:
+                  'transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+              }}
+            >
+              <div
+                className="animate-specimen-drop relative h-full w-full"
+                style={{
+                  animationDelay: `${dropDelay}ms`,
+                  ['--drop-x' as string]: `${dropX.toFixed(1)}px`,
+                  ['--drop-y' as string]: `${dropY.toFixed(1)}px`,
+                  ['--drop-tilt' as string]: `${dropTilt.toFixed(1)}deg`,
+                }}
+              >
+                <SpecimenCanvas
+                  gem={gem}
+                  habit="raw"
+                  texture={texture}
+                  seed={chip.seed}
+                  size={Math.max(48, Math.round(chip.size * 9.5))}
+                  darkMode={darkMode}
+                  chipShape={chip.chipShape}
+                />
               </div>
             </button>
           );

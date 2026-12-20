@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gemstone, SpecimenHabit, TextureMode } from '../data/gemstones';
-import { LuckyShapeKey, RoughAssetKey, renderSpecimenPhotoToElement } from '../utils/specimenRenderer';
+import {
+  ChipShapeKey,
+  LuckyShapeKey,
+  RoughAssetKey,
+  renderSpecimenPhotoToElement,
+} from '../utils/specimenRenderer';
 
 interface SpecimenCanvasProps {
   gem: Gemstone;
@@ -11,6 +16,7 @@ interface SpecimenCanvasProps {
   darkMode?: boolean;
   luckyShape?: LuckyShapeKey;
   roughAssetOverride?: RoughAssetKey;
+  chipShape?: ChipShapeKey;
   className?: string;
   alt?: string;
 }
@@ -24,6 +30,7 @@ export function SpecimenCanvas({
   darkMode = false,
   luckyShape,
   roughAssetOverride,
+  chipShape,
   className = '',
   alt,
 }: SpecimenCanvasProps) {
@@ -46,7 +53,8 @@ export function SpecimenCanvas({
       darkMode,
       () => cancelled,
       luckyShape,
-      roughAssetOverride
+      roughAssetOverride,
+      chipShape
     ).then((ok) => {
       if (!cancelled && !ok) setFailed(true);
     });
@@ -54,7 +62,7 @@ export function SpecimenCanvas({
     return () => {
       cancelled = true;
     };
-  }, [gem, habit, texture, seed, size, darkMode, luckyShape, roughAssetOverride]);
+  }, [gem, habit, texture, seed, size, darkMode, luckyShape, roughAssetOverride, chipShape]);
 
   if (failed) {
     return (

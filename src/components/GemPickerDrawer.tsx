@@ -7,6 +7,7 @@ import {
   TextureMode,
   getContrastRatio,
   getGemById,
+  getGemColourKeywords,
   getRelativeLuminance,
   hexToHsl,
   hexToOklch,
@@ -47,15 +48,23 @@ export function GemPickerDrawer({
       scope === 'tier'
         ? GEMSTONES.filter((g) => g.tier === slot.tier)
         : GEMSTONES;
-    const q = query.trim().toLowerCase();
-    if (!q) return base;
-    return base.filter(
-      (g) =>
-        g.name.toLowerCase().includes(q) ||
-        g.formula.toLowerCase().includes(q) ||
-        g.luster.toLowerCase().includes(q) ||
-        g.tier.toLowerCase().includes(q)
-    );
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return base;
+    return base.filter((g) => {
+      const name = g.name.toLowerCase();
+      const formula = g.formula.toLowerCase();
+      const luster = g.luster.toLowerCase();
+      const tier = g.tier.toLowerCase();
+      const colours = getGemColourKeywords(g);
+      return tokens.every(
+        (tok) =>
+          name.includes(tok) ||
+          formula.includes(tok) ||
+          luster.includes(tok) ||
+          tier.includes(tok) ||
+          colours.some((c) => c.startsWith(tok))
+      );
+    });
   }, [slot, scope, query]);
 
   if (!slot || !currentGem) return null;
@@ -280,7 +289,7 @@ export function GemPickerDrawer({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search name, formula, or luster..."
+                placeholder="Search name, colour, formula, or luster..."
                 className="w-full rounded-lg border border-neutral-200 bg-transparent py-2 pl-9 pr-3 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-500 focus:outline-none dark:border-neutral-800 dark:text-neutral-100 dark:placeholder:text-neutral-500"
               />
             </div>
@@ -331,8 +340,17 @@ export function GemPickerDrawer({
               })}
 
               {filteredGems.length === 0 && (
-                <div className="py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
-                  No minerals match “{query}”.
+                <div className="space-y-2 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                  <div>No minerals match “{query}”.</div>
+                  {scope === 'tier' && (
+                    <button
+                      type="button"
+                      onClick={() => setScope('all')}
+                      className="underline underline-offset-4 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+                    >
+                      Search all minerals
+                    </button>
+                  )}
                 </div>
               )}
             </div>

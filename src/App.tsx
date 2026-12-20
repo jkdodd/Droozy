@@ -21,6 +21,7 @@ import {
   SavedPalette,
   TIER_LABELS,
   TextureMode,
+  getContrastRatio,
   getGemById,
   getGemsByTier,
   getRelativeLuminance,
@@ -160,7 +161,21 @@ export default function App() {
   const whiteHex = getGemById(whiteTierSlot.gemId).hex;
   const blackHex = getGemById(blackTierSlot.gemId).hex;
   const pageBg = darkMode ? blackHex : whiteHex;
-  const pageFg = darkMode ? whiteHex : blackHex;
+  const preferredFg = darkMode ? whiteHex : blackHex;
+
+  // Cross-browser WCAG contrast guard (more widely supported & brand-faithful than CSS contrast-color()):
+  // keep the user's paired mineral text whenever it passes AA (>= 4.5:1), else pick the stronger neutral ink.
+  const preferredContrast = getContrastRatio(pageBg, preferredFg);
+  const darkFallback = '#141518';
+  const lightFallback = '#F6F5F2';
+  const pageFg =
+    preferredContrast >= 4.5
+      ? preferredFg
+      : getContrastRatio(pageBg, darkFallback) >=
+        getContrastRatio(pageBg, lightFallback)
+      ? darkFallback
+      : lightFallback;
+  const effectiveDark = getRelativeLuminance(pageBg) < 0.2;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -640,7 +655,7 @@ export default function App() {
           <SpecimenCollage
             slots={slots}
             texture={texture}
-            darkMode={darkMode}
+            darkMode={effectiveDark}
             hoveredSlotId={hoveredSlotId}
             selectedSlotId={selectedSlotId}
             layoutSeed={layoutSeed}
