@@ -442,7 +442,7 @@ export default function App() {
                     aria-label={`${gem.name}, ${slot.label} tier, ${gem.hex}. Click to inspect or swap.`}
                   >
                     <span
-                      className={`h-[18px] w-[18px] shrink-0 rounded-full border transition-transform duration-150 ${
+                      className={`-mt-[4px] h-[18px] w-[18px] shrink-0 rounded-full border transition-transform duration-150 ${
                         isHighlighted ? 'scale-110' : ''
                       } ${
                         needsLightOutline
