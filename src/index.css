@@ -1,0 +1,195 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Epilogue", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    --theme-bg: #F6F5F2;
+    --theme-fg: #1F2024;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--theme-bg);
+    color: var(--theme-fg);
+    transition: background-color 300ms ease, color 300ms ease;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+.theme-canvas {
+  background-color: var(--theme-bg);
+  color: var(--theme-fg);
+}
+
+.theme-muted {
+  color: color-mix(in srgb, var(--theme-fg) 62%, transparent);
+}
+
+.theme-subtle {
+  color: color-mix(in srgb, var(--theme-fg) 44%, transparent);
+}
+
+.theme-border {
+  border-color: color-mix(in srgb, var(--theme-fg) 16%, transparent);
+}
+
+.theme-border-strong {
+  border-color: color-mix(in srgb, var(--theme-fg) 48%, transparent);
+}
+
+.theme-divider {
+  background-color: color-mix(in srgb, var(--theme-fg) 16%, transparent);
+}
+
+.theme-surface-soft {
+  background-color: color-mix(in srgb, var(--theme-fg) 7%, transparent);
+}
+
+.theme-hover-soft:hover {
+  background-color: color-mix(in srgb, var(--theme-fg) 8%, transparent);
+}
+
+.theme-pill-active {
+  background-color: var(--theme-bg);
+  color: var(--theme-fg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--theme-fg) 14%, transparent);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes specimen-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) rotate(var(--specimen-tilt, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-specimen-enter {
+  animation: specimen-enter 380ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes specimen-drop {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--drop-x, 0px), var(--drop-y, -26px), 0)
+      rotate(var(--drop-tilt, 0deg)) scale(1.07);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.animate-specimen-drop {
+  animation: specimen-drop 540ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+@keyframes lucky-glint {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(0.78);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.1);
+  }
+}
+
+.animate-lucky-glint {
+  animation: lucky-glint 3.2s ease-in-out infinite;
+}
+
+.specimen-dish {
+  --lx: -0.35;
+  --ly: -0.45;
+  --glint-x: 34%;
+  --glint-y: 28%;
+}
+
+.specimen-shadow-shift {
+  transform: translate3d(
+    calc(var(--lx, -0.35) * -2.6px),
+    calc(var(--ly, -0.45) * -2.6px),
+    0
+  );
+  will-change: transform;
+}
+
+.specimen-glint {
+  background: radial-gradient(
+    circle at var(--glint-x, 34%) var(--glint-y, 28%),
+    var(--glint-color, rgba(255, 255, 255, 0.25)) 0%,
+    rgba(255, 255, 255, 0) 62%
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-specimen-enter,
+  .animate-specimen-drop,
+  .animate-lucky-glint {
+    animation: none;
+  }
+  .specimen-shadow-shift {
+    transform: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle custom scrollbars for drawers and token code panes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(115, 115, 115, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(115, 115, 115, 0.45);
+}

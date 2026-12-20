@@ -1,0 +1,6 @@
+{
+  "name": "DROOZY",
+  "description": "A gemstone and mineral colour palette builder with live specimen previews, rough and polished textures, dark mode, favourites, and design token export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,226 @@
+import { useMemo, useState } from 'react';
+import { Check, Copy, Download, X } from 'lucide-react';
+import {
+  ExportFormat,
+  NamingScheme,
+  PaletteSlot,
+  TextureMode,
+  generateExport,
+  getGemById,
+  getRelativeLuminance,
+} from '../data/gemstones';
+
+interface ExportModalProps {
+  open: boolean;
+  slots: PaletteSlot[];
+  texture: TextureMode;
+  onClose: () => void;
+  onCopy: (text: string, label: string) => void;
+}
+
+const FORMAT_OPTIONS: { id: ExportFormat; label: string; ext: string; mime: string }[] = [
+  { id: 'css', label: 'CSS', ext: 'css', mime: 'text/css' },
+  { id: 'tailwind', label: 'Tailwind', ext: 'css', mime: 'text/css' },
+  { id: 'json', label: 'JSON', ext: 'tokens.json', mime: 'application/json' },
+  { id: 'scss', label: 'SCSS', ext: 'scss', mime: 'text/x-scss' },
+  { id: 'svg', label: 'SVG', ext: 'svg', mime: 'image/svg+xml' },
+];
+
+const SCHEME_OPTIONS: { id: NamingScheme; label: string }[] = [
+  { id: 'semantic', label: 'Tier names' },
+  { id: 'mineral', label: 'Gemstone names' },
+  { id: 'numeric', label: 'Numeric scale' },
+];
+
+export function ExportModal({
+  open,
+  slots,
+  texture,
+  onClose,
+  onCopy,
+}: ExportModalProps) {
+  const [format, setFormat] = useState<ExportFormat>('css');
+  const [scheme, setScheme] = useState<NamingScheme>('semantic');
+  const [copied, setCopied] = useState(false);
+
+  const output = useMemo(
+    () => generateExport(slots, format, scheme, texture),
+    [slots, format, scheme, texture]
+  );
+
+  if (!open) return null;
+
+  const activeMeta = FORMAT_OPTIONS.find((f) => f.id === format) ?? FORMAT_OPTIONS[0];
+
+  const handleCopy = () => {
+    onCopy(output, `${activeMeta.label} tokens`);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+  };
+
+  const handleDownload = () => {
+    const blob = new Blob([output], { type: activeMeta.mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `droozy-palette.${activeMeta.ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Export design tokens"
+    >
+      <button
+        type="button"
+        aria-label="Close export modal"
+        onClick={onClose}
+        className="absolute inset-0 bg-neutral-950/30 backdrop-blur-[2px] dark:bg-black/60"
+      />
+
+      <div className="relative z-10 flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-[#111316]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
+          <div>
+            <h2 className="font-display text-lg font-bold tracking-tight text-neutral-950 dark:text-neutral-50">
+              Export design tokens
+            </h2>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              {slots.length} specimens · {texture === 'polished' ? 'Smooth' : 'Rough'} finish
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-neutral-200 text-neutral-600 transition-colors hover:border-neutral-400 hover:text-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-500 dark:hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Swatch preview strip */}
+        <div className="flex gap-1.5 border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
+          {slots.map((slot) => {
+            const gem = getGemById(slot.gemId);
+            const isLight = getRelativeLuminance(gem.hex) > 0.85;
+            return (
+              <div key={slot.slotId} className="min-w-0 flex-1">
+                <div
+                  className={`h-10 rounded-lg ${
+                    isLight
+                      ? 'border border-neutral-300 dark:border-neutral-600'
+                      : 'border border-black/5 dark:border-white/10'
+                  }`}
+                  style={{ backgroundColor: gem.hex }}
+                  title={`${gem.name} — ${gem.hex}`}
+                />
+                <div className="mt-1.5 truncate text-[11px] font-medium text-neutral-800 dark:text-neutral-200">
+                  {gem.name}
+                </div>
+                <div className="truncate font-mono text-[10px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                  {gem.hex}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Format & Naming selectors */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-6 py-3 dark:border-neutral-800">
+          <div className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
+            {FORMAT_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setFormat(opt.id)}
+                className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  format === opt.id
+                    ? 'bg-white text-neutral-950 shadow-sm dark:bg-neutral-950 dark:text-white'
+                    : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="naming-scheme"
+              className="text-xs text-neutral-500 dark:text-neutral-400"
+            >
+              Naming
+            </label>
+            <select
+              id="naming-scheme"
+              value={scheme}
+              onChange={(e) => setScheme(e.target.value as NamingScheme)}
+              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              {SCHEME_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Output preview */}
+        <div className="flex-1 overflow-auto bg-neutral-50 px-6 py-4 dark:bg-[#0A0B0D]">
+          {format === 'svg' ? (
+            <div className="space-y-4">
+              <div
+                className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800"
+                dangerouslySetInnerHTML={{ __html: output }}
+              />
+              <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
+                {output}
+              </pre>
+            </div>
+          ) : (
+            <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-neutral-800 dark:text-neutral-200">
+              {output}
+            </pre>
+          )}
+        </div>
+
+        {/* Footer actions */}
+        <div className="flex items-center justify-end gap-2.5 border-t border-neutral-200 px-6 py-4 dark:border-neutral-800">
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-neutral-300 px-4 py-2 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-500 dark:hover:bg-neutral-900"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download .{activeMeta.ext}
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-neutral-950 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy tokens
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
