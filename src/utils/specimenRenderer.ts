@@ -290,6 +290,15 @@ function hashUnit(seed: number, salt: number): number {
   return n - Math.floor(n);
 }
 
+function resolveAssetUrl(src: string): string {
+  if (src.startsWith('/')) {
+    const base = import.meta.env.BASE_URL || './';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${src.slice(1)}`;
+  }
+  return src;
+}
+
 function loadRawImage(src: string): Promise<HTMLImageElement | null> {
   const existing = rawImagePromises.get(src);
   if (existing) return existing;
@@ -300,7 +309,7 @@ function loadRawImage(src: string): Promise<HTMLImageElement | null> {
     img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = resolveAssetUrl(src);
   });
 
   rawImagePromises.set(src, promise);
