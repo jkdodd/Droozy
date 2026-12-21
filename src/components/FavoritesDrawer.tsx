@@ -113,7 +113,7 @@ export function FavoritesDrawer({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Name current palette..."
-              className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-transparent px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:text-neutral-100"
+              className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-transparent px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-500 focus:border-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-neutral-900 dark:border-neutral-700 dark:text-neutral-100 dark:placeholder:text-neutral-400 dark:focus-visible:outline-neutral-100"
             />
             <button
               type="submit"
@@ -168,7 +168,7 @@ export function FavoritesDrawer({
                         type="button"
                         onClick={() => onDelete(palette.id)}
                         aria-label={`Delete ${palette.name}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-neutral-800 dark:hover:text-red-400"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-red-600 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-red-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

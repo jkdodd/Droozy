@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -30,11 +30,18 @@ import {
   shuffleSlots,
 } from './data/gemstones';
 import { SpecimenCollage, SpecimenCollageHandle } from './components/SpecimenCollage';
-import { GemPickerDrawer } from './components/GemPickerDrawer';
-import { ExportModal } from './components/ExportModal';
-import { FavoritesDrawer } from './components/FavoritesDrawer';
 import { Toast } from './components/Toast';
 import { playCrystalPair, playCrystalTap } from './utils/crystalSound';
+
+const GemPickerDrawer = lazy(() =>
+  import('./components/GemPickerDrawer').then((m) => ({ default: m.GemPickerDrawer }))
+);
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const FavoritesDrawer = lazy(() =>
+  import('./components/FavoritesDrawer').then((m) => ({ default: m.FavoritesDrawer }))
+);
 
 const STORAGE_KEYS = {
   slots: 'droozy.slots.v1',
@@ -211,6 +218,8 @@ export default function App() {
     const root = document.documentElement;
     root.style.setProperty('--theme-bg', pageBg);
     root.style.setProperty('--theme-fg', pageFg);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', pageBg);
   }, [pageBg, pageFg]);
 
   useEffect(() => {
@@ -426,9 +435,13 @@ export default function App() {
   // Convenient keyboard shortcuts when not typing in an input
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
       const isTyping =
-        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(target?.isContentEditable);
 
       if (e.key === 'Escape') {
         setInfoOpen(false);
@@ -439,8 +452,14 @@ export default function App() {
       }
 
       if (isTyping || exportOpen || favoritesOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const isInteractive = Boolean(
+        target?.closest('button, a[href], [role="button"], [role="checkbox"], [role="switch"]')
+      );
 
       if (e.code === 'Space') {
+        if (isInteractive) return;
         e.preventDefault();
         handleShuffle();
       } else if (e.key === 's' || e.key === 'S') {
@@ -485,10 +504,11 @@ export default function App() {
       </a>
 
       {/* Subtle top-right studio utility actions */}
-      <div className="absolute right-6 top-6 z-30 flex items-center gap-4 lg:right-10 lg:top-8">
+      <div className="absolute right-6 top-6 z-30 flex items-center gap-2.5 sm:gap-4 lg:right-10 lg:top-8">
         <button
           type="button"
           onClick={() => setFavoritesOpen(true)}
+          title="Saved palettes"
           className="theme-muted inline-flex h-9 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-opacity hover:opacity-100"
           aria-label="Open saved palettes"
         >
@@ -504,6 +524,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setExportOpen(true)}
+          title="Export design tokens"
           className="theme-muted inline-flex h-9 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-opacity hover:opacity-100"
           aria-label="Export design tokens"
         >
@@ -544,7 +565,7 @@ export default function App() {
       </div>
 
       {/* Main wireframe-faithful asymmetric layout */}
-      <div className="mx-auto flex min-h-screen w-full max-w-[1600px] flex-col lg:flex-row">
+      <div className="flex min-h-screen w-full flex-col lg:flex-row">
         {/* Left column: Wordmark · Gemstone Rail · Minimal Controls */}
         <aside className="z-20 flex w-full shrink-0 flex-col justify-between px-6 pb-4 pt-6 lg:w-[320px] lg:px-10 lg:py-9 xl:w-[360px]">
           {/* Top-left brand mark + info popover */}
@@ -800,37 +821,45 @@ export default function App() {
         Jo Dodd
       </a>
 
-      {/* Drawers & Modals */}
-      <GemPickerDrawer
-        slot={selectedSlot}
-        texture={texture}
-        darkMode={darkMode}
-        canvasHex={pageBg}
-        onClose={() => setSelectedSlotId(null)}
-        onSelectGem={handleSelectGem}
-        onToggleLock={handleToggleLock}
-        onCopy={handleCopy}
-      />
+      {/* Drawers & Modals (lazy-loaded on first open) */}
+      <Suspense fallback={null}>
+        {selectedSlot && (
+          <GemPickerDrawer
+            slot={selectedSlot}
+            texture={texture}
+            darkMode={darkMode}
+            canvasHex={pageBg}
+            onClose={() => setSelectedSlotId(null)}
+            onSelectGem={handleSelectGem}
+            onToggleLock={handleToggleLock}
+            onCopy={handleCopy}
+          />
+        )}
 
-      <ExportModal
-        open={exportOpen}
-        slots={slots}
-        texture={texture}
-        onClose={() => setExportOpen(false)}
-        onCopy={handleCopy}
-        onNotify={showToast}
-        onRenderImage={handleRenderCollageImage}
-      />
+        {exportOpen && (
+          <ExportModal
+            open={exportOpen}
+            slots={slots}
+            texture={texture}
+            onClose={() => setExportOpen(false)}
+            onCopy={handleCopy}
+            onNotify={showToast}
+            onRenderImage={handleRenderCollageImage}
+          />
+        )}
 
-      <FavoritesDrawer
-        open={favoritesOpen}
-        saved={savedPalettes}
-        currentSlots={slots}
-        onClose={() => setFavoritesOpen(false)}
-        onSaveCurrent={handleSaveFavorite}
-        onLoad={handleLoadFavorite}
-        onDelete={handleDeleteFavorite}
-      />
+        {favoritesOpen && (
+          <FavoritesDrawer
+            open={favoritesOpen}
+            saved={savedPalettes}
+            currentSlots={slots}
+            onClose={() => setFavoritesOpen(false)}
+            onSaveCurrent={handleSaveFavorite}
+            onLoad={handleLoadFavorite}
+            onDelete={handleDeleteFavorite}
+          />
+        )}
+      </Suspense>
 
       <Toast message={toast} />
     </div>

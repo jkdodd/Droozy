@@ -10,9 +10,10 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies only actively referenced src/assets/images files into dist/
+      // (without deleting unused originals from src/assets/images) and drops
+      // chat attachment screenshots from dist/assets/aistudio so GitHub Pages
+      // stays lean and fast.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -20,11 +21,33 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcImages = path.resolve(rootDir, 'src/assets/images');
+          const distImages = path.resolve(distDir, 'src/assets/images');
+          const rendererFile = path.resolve(rootDir, 'src/utils/specimenRenderer.ts');
+
+          if (fs.existsSync(distDir) && fs.existsSync(srcImages) && fs.existsSync(rendererFile)) {
+            const rendererSource = fs.readFileSync(rendererFile, 'utf8');
+            const activeFiles = new Set(
+              Array.from(
+                rendererSource.matchAll(/\/src\/assets\/images\/([a-zA-Z0-9_.-]+)/g),
+                (m) => m[1]
+              )
+            );
+            fs.mkdirSync(distImages, {recursive: true});
+            for (const filename of activeFiles) {
+              const from = path.join(srcImages, filename);
+              const to = path.join(distImages, filename);
+              if (fs.existsSync(from)) {
+                fs.copyFileSync(from, to);
+              }
+            }
+          }
+
+          const distAistudio = path.resolve(distDir, 'assets/aistudio');
+          if (fs.existsSync(distAistudio)) {
+            fs.rmSync(distAistudio, {recursive: true, force: true});
           }
         },
       },
@@ -37,7 +60,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

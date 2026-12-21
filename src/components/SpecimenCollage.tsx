@@ -1306,7 +1306,7 @@ export const SpecimenCollage = memo(
           ctx.fillText('DROOZY', padX, dividerY + 62);
 
           ctx.globalAlpha = 0.72;
-          ctx.font = '400 21px "Epilogue", ui-sans-serif, system-ui, sans-serif';
+          ctx.font = '400 21px "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif';
           ctx.textAlign = 'right';
           const finishLabel = texture === 'polished' ? 'Smooth finish' : 'Rough finish';
           ctx.fillText(
@@ -1353,7 +1353,7 @@ export const SpecimenCollage = memo(
             ctx.save();
             ctx.fillStyle = fgHex;
             ctx.textBaseline = 'alphabetic';
-            ctx.font = '500 20px "Epilogue", ui-sans-serif, system-ui, sans-serif';
+            ctx.font = '500 20px "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif';
             ctx.fillText(gem.name, textX, y + 2, maxTextW);
 
             ctx.globalAlpha = 0.72;
@@ -1596,7 +1596,7 @@ export const SpecimenCollage = memo(
 
         {/* Quiet accession caption anchored below orbit when inspecting/hovering */}
         <div
-          className={`pointer-events-none absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap text-xs tracking-wide transition-opacity duration-200 sm:bottom-1 ${
+          className={`pointer-events-none absolute -bottom-2 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs tracking-wide transition-opacity duration-200 sm:bottom-1 sm:whitespace-nowrap ${
             activeGem ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -1625,10 +1625,10 @@ export const SpecimenCollage = memo(
               <span className="theme-muted font-mono tabular-nums">
                 {activeGem.hex}
               </span>
-              <span aria-hidden="true" className="theme-subtle">
+              <span aria-hidden="true" className="theme-subtle hidden sm:inline">
                 ·
               </span>
-              <span className="theme-muted">
+              <span className="theme-muted hidden sm:inline">
                 {activeGem.luster} · {activeGem.formula}
               </span>
             </>

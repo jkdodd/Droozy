@@ -263,7 +263,7 @@ export function GemPickerDrawer({
                 {copiedKey === f.key ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                  <Copy className="h-3.5 w-3.5 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 )}
               </button>
             ))}
@@ -310,7 +310,7 @@ export function GemPickerDrawer({
             <div className="relative mb-3">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500 dark:text-neutral-400"
               />
               <input
                 type="search"
@@ -318,8 +318,13 @@ export function GemPickerDrawer({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search name, colour, formula, or luster..."
-                className="w-full rounded-lg border border-neutral-200 bg-transparent py-2 pl-9 pr-3 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-500 focus:outline-none dark:border-neutral-800 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+                className="w-full rounded-lg border border-neutral-200 bg-transparent py-2 pl-9 pr-3 text-xs text-neutral-900 placeholder:text-neutral-500 focus:border-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-neutral-900 dark:border-neutral-800 dark:text-neutral-100 dark:placeholder:text-neutral-400 dark:focus-visible:outline-neutral-100"
               />
+            </div>
+
+            <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+              {filteredGems.length} {filteredGems.length === 1 ? 'mineral' : 'minerals'} shown
+              {query.trim() ? ` for ${query.trim()}` : ''}
             </div>
 
             <div className="grid grid-cols-1 gap-1.5">

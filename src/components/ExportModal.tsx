@@ -306,7 +306,7 @@ export function ExportModal({
           <div
             role="group"
             aria-label="Export format"
-            className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800"
+            className="flex flex-wrap items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800"
           >
             {FORMAT_OPTIONS.map((opt) => (
               <button
@@ -382,7 +382,7 @@ export function ExportModal({
                     id="naming-scheme"
                     value={scheme}
                     onChange={(e) => setScheme(e.target.value as NamingScheme)}
-                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus-visible:outline-neutral-100"
                   >
                     {SCHEME_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -435,15 +435,25 @@ export function ExportModal({
           ) : format === 'svg' ? (
             <div className="space-y-4">
               <div
+                role="img"
+                aria-label="SVG palette export preview"
                 className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800"
                 dangerouslySetInnerHTML={{ __html: output }}
               />
-              <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
+              <pre
+                tabIndex={0}
+                aria-label="Exported SVG markup"
+                className="overflow-x-auto font-mono text-[11px] leading-relaxed text-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:text-neutral-300 dark:focus-visible:outline-neutral-100"
+              >
                 {output}
               </pre>
             </div>
           ) : (
-            <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-neutral-800 dark:text-neutral-200">
+            <pre
+              tabIndex={0}
+              aria-label={`Exported ${activeMeta.label} tokens`}
+              className="overflow-x-auto font-mono text-xs leading-relaxed text-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:text-neutral-200 dark:focus-visible:outline-neutral-100"
+            >
               {output}
             </pre>
           )}
