@@ -919,12 +919,12 @@ function resolveDeepInkPalette(
   const inkHex = mixHex(gem.hex, gem.visual.matrixHex, 0.55);
 
   if (lum < 0.02) {
-    // True blacks: retain velvety charcoal depth while lifting each stone's real undertone
-    const washS = Math.min(28, Math.round(s * 1.45 + 6));
+    // True blacks: retain velvety charcoal depth while matching each stone's exported undertone
+    const washS = Math.min(26, Math.round(s * 1.15 + 4));
     const washL = darkMode
       ? clamp(20 + l * 1.2, 25, 36)
       : clamp(16 + l * 1.15, 21, 32);
-    const paperS = Math.min(22, Math.round(s * 1.1 + 4));
+    const paperS = Math.min(20, Math.round(s * 0.85 + 3));
     const paperL = darkMode
       ? clamp(73 + l * 0.7, 76, 84)
       : clamp(77 + l * 0.75, 80, 88);
@@ -1022,7 +1022,7 @@ function buildMonotonePhotoPrint(
 ): HTMLCanvasElement {
   const isRough = texture === 'rough';
   const variantBucket = Math.abs(seed) % 16;
-  const cachePrefix = isRough ? 'rink7' : 'ink5';
+  const cachePrefix = isRough ? 'rink8' : 'ink6';
   const cacheKey = `${cachePrefix}|${asset.key}|${gem.id}|${texture}|${darkMode ? 1 : 0}|${variantBucket}|${resolution}`;
   const cached = printCache.get(cacheKey);
   if (cached) {

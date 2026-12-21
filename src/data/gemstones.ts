@@ -2505,7 +2505,7 @@ export const GEMSTONES: Gemstone[] = [
     id: 'black-spinel',
     name: 'Black Spinel',
     tier: 'black',
-    hex: '#101216',
+    hex: '#0E131D',
     formula: 'MgAl₂O₄',
     mohs: '8.0',
     crystalSystem: 'Cubic',
@@ -2530,7 +2530,7 @@ export const GEMSTONES: Gemstone[] = [
     id: 'nuummite',
     name: 'Nuummite',
     tier: 'black',
-    hex: '#181A18',
+    hex: '#141C14',
     formula: '(Mg,Fe)₇Si₈O₂₂(OH)₂',
     mohs: '5.5–6.0',
     crystalSystem: 'Orthorhombic',
@@ -2580,7 +2580,7 @@ export const GEMSTONES: Gemstone[] = [
     id: 'melanite',
     name: 'Melanite',
     tier: 'black',
-    hex: '#1B1516',
+    hex: '#211216',
     formula: 'Ca₃Fe₂(SiO₄)₃',
     mohs: '6.5–7.0',
     crystalSystem: 'Cubic',
@@ -2605,7 +2605,7 @@ export const GEMSTONES: Gemstone[] = [
     id: 'black-jade',
     name: 'Black Jade',
     tier: 'black',
-    hex: '#141A18',
+    hex: '#0E1F1A',
     formula: 'Ca₂(Mg,Fe)₅Si₈O₂₂(OH)₂',
     mohs: '6.0–6.5',
     crystalSystem: 'Monoclinic',
@@ -2655,7 +2655,7 @@ export const GEMSTONES: Gemstone[] = [
     id: 'hypersthene',
     name: 'Hypersthene',
     tier: 'black',
-    hex: '#1D1814',
+    hex: '#22160E',
     formula: '(Mg,Fe)SiO₃',
     mohs: '5.5–6.0',
     crystalSystem: 'Orthorhombic',
@@ -3006,9 +3006,20 @@ export function generateColorRamp(hex: string): ColorRampStop[] {
     }
   });
 
-  // Gentle chroma curve keeping neutral stones neutral and vivid stones harmonious
-  const peakChroma =
-    base.c < 0.008 ? base.c : Math.max(base.c, Math.min(0.11, base.c * 1.65));
+  // Keep truly neutral stones calm and neutral. For tinted dark/black and muted stones,
+  // sRGB compresses OKLCH chroma at low lightness, so lift midtone chroma proportionally
+  // to match the mineral illustration's visible undertone and vibrancy.
+  const isNeutral = base.c < 0.006;
+  const darkLift = base.l < 0.38 ? 1 + (0.38 - base.l) * 6.5 : 1;
+  const lightLift = base.l > 0.78 ? 1 + (base.l - 0.78) * 3.0 : 1;
+  const rawPeak = isNeutral
+    ? base.c
+    : Math.min(0.22, Math.max(base.c, base.c * Math.max(darkLift, lightLift, 1.15)));
+  const peakChroma = isNeutral
+    ? base.c
+    : base.l < 0.35 && base.c < 0.04
+      ? Math.min(0.062, rawPeak)
+      : rawPeak;
 
   return RAMP_STEPS.map((step, idx) => {
     if (idx === anchorIdx) {
@@ -3018,17 +3029,14 @@ export function generateColorRamp(hex: string): ColorRampStop[] {
     const t = idx / (RAMP_STEPS.length - 1); // 0 (light) .. 1 (dark)
     const targetL = RAMP_TARGET_LIGHTNESS[step];
 
-    // Smooth bell-shaped chroma taper: lighter tints & deepest shades calm gracefully
-    const distFromAnchor = Math.abs(idx - anchorIdx);
-    const bell = Math.sin(Math.PI * (0.14 + t * 0.74));
-    const chroma =
-      base.c < 0.008
-        ? base.c * (0.55 + 0.45 * bell)
-        : idx < anchorIdx
-          ? Math.min(peakChroma, base.c * (0.28 + 0.72 * bell)) *
-            Math.max(0.22, 1 - distFromAnchor * 0.08)
-          : Math.min(peakChroma, base.c * (0.62 + 0.48 * bell)) *
-            Math.max(0.45, 1 - distFromAnchor * 0.05);
+    // Smooth perceptual bell: vivid midtones, soft tints & rich deep shades
+    // (never collapsing tinted stones down to flat grey)
+    const bell = Math.pow(Math.sin(Math.PI * (0.1 + t * 0.8)), 0.75);
+    const chroma = isNeutral
+      ? base.c * (0.55 + 0.45 * bell)
+      : idx < anchorIdx
+        ? Math.max(peakChroma * 0.24, peakChroma * bell * (0.85 + 0.15 * t))
+        : Math.max(peakChroma * 0.42, peakChroma * bell);
 
     // Light steps move smoothly down/up from actual anchor lightness so monotonic order holds
     let L = targetL;
