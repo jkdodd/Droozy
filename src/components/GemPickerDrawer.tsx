@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Lock, Search, Unlock, X } from 'lucide-react';
 import {
   GEMSTONES,
@@ -13,6 +13,7 @@ import {
   hexToOklch,
   hexToRgb,
 } from '../data/gemstones';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { SpecimenCanvas } from './SpecimenCanvas';
 
 interface GemPickerDrawerProps {
@@ -39,8 +40,18 @@ export function GemPickerDrawer({
   const [scope, setScope] = useState<'tier' | 'all'>('tier');
   const [query, setQuery] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const currentGem = slot ? getGemById(slot.gemId) : null;
+  useDialogFocus(Boolean(slot && currentGem), dialogRef, closeBtnRef);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const filteredGems = useMemo(() => {
     if (!slot) return [];
@@ -89,15 +100,17 @@ export function GemPickerDrawer({
   const handleCopy = (key: string, label: string, value: string) => {
     onCopy(value, `${currentGem.name} ${label}`);
     setCopiedKey(key);
-    window.setTimeout(() => setCopiedKey(null), 1200);
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1200);
   };
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label={`${currentGem.name} specimen inspector`}
+      aria-labelledby="gem-picker-title"
     >
       {/* Subtle scrim */}
       <button
@@ -116,7 +129,10 @@ export function GemPickerDrawer({
               <span aria-hidden="true">·</span>
               <span>{texture === 'polished' ? 'Smooth' : 'Rough'}</span>
             </div>
-            <h2 className="truncate font-display text-xl font-bold tracking-tight text-neutral-950 dark:text-neutral-50">
+            <h2
+              id="gem-picker-title"
+              className="truncate font-display text-xl font-bold tracking-tight text-neutral-950 dark:text-neutral-50"
+            >
               {currentGem.name}
             </h2>
           </div>
@@ -125,6 +141,7 @@ export function GemPickerDrawer({
             <button
               type="button"
               onClick={() => onToggleLock(slot.slotId)}
+              aria-pressed={slot.locked}
               aria-label={slot.locked ? 'Unlock gemstone' : 'Lock gemstone'}
               title={slot.locked ? 'Unlock from shuffle' : 'Lock during shuffle'}
               className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
@@ -136,6 +153,7 @@ export function GemPickerDrawer({
               {slot.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
             </button>
             <button
+              ref={closeBtnRef}
               type="button"
               onClick={onClose}
               aria-label="Close panel"
@@ -257,10 +275,15 @@ export function GemPickerDrawer({
               <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 Swap specimen
               </h3>
-              <div className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
+              <div
+                role="group"
+                aria-label="Specimen filter scope"
+                className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800"
+              >
                 <button
                   type="button"
                   onClick={() => setScope('tier')}
+                  aria-pressed={scope === 'tier'}
                   className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     scope === 'tier'
                       ? 'bg-white text-neutral-950 shadow-sm dark:bg-neutral-950 dark:text-white'
@@ -272,6 +295,7 @@ export function GemPickerDrawer({
                 <button
                   type="button"
                   onClick={() => setScope('all')}
+                  aria-pressed={scope === 'all'}
                   className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     scope === 'all'
                       ? 'bg-white text-neutral-950 shadow-sm dark:bg-neutral-950 dark:text-white'
@@ -284,9 +308,13 @@ export function GemPickerDrawer({
             </div>
 
             <div className="relative mb-3">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400"
+              />
               <input
                 type="search"
+                aria-label="Search minerals by name, colour, formula, or luster"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search name, colour, formula, or luster..."
@@ -302,6 +330,7 @@ export function GemPickerDrawer({
                   <button
                     key={gem.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => onSelectGem(slot.slotId, gem.id)}
                     className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                       selected

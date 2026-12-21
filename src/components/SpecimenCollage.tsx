@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PaletteSlot,
   SpecimenHabit,
@@ -17,8 +17,9 @@ import {
   RoughAssetKey,
   getRoughAssetKeyForSeed,
   getSmoothShapeForSeed,
-  preloadAllSpecimenAssets,
+  preloadSpecimenAssets,
 } from '../utils/specimenRenderer';
+import { playCrystalPour, playCrystalTap } from '../utils/crystalSound';
 
 interface CollageSeed {
   id: string;
@@ -371,14 +372,103 @@ function buildCollisionDiscs(
         outerR: 0.36 * s,
       };
     }
+    if (luckyShape === 'doubleTerminated') {
+      // Diagonal prism tilted bottom-left to top-right in local art space
+      const dRad = ((rotDeg - 42) * Math.PI) / 180;
+      const dx = Math.cos(dRad);
+      const dy = Math.sin(dRad);
+      const span = s * 0.24;
+      const rEnd = s * 0.14;
+      return {
+        discs: [
+          { ox: -dx * span, oy: -dy * span, r: rEnd },
+          { ox: 0, oy: 0, r: s * 0.18 },
+          { ox: dx * span, oy: dy * span, r: rEnd },
+        ],
+        outerR: span + rEnd,
+      };
+    }
+    if (luckyShape === 'birdSkull') {
+      // Rounded cranium upper-right, tapered beak lower-left
+      const bRad = ((rotDeg + 135) * Math.PI) / 180;
+      const bx = Math.cos(bRad);
+      const by = Math.sin(bRad);
+      return {
+        discs: [
+          { ox: -bx * 0.12 * s, oy: -by * 0.12 * s, r: s * 0.24 },
+          { ox: bx * 0.19 * s, oy: by * 0.19 * s, r: s * 0.145 },
+        ],
+        outerR: 0.36 * s,
+      };
+    }
+    if (luckyShape === 'sleepingCat') {
+      const r = s * 0.27;
+      const span = s * 0.11;
+      return {
+        discs: [
+          { ox: -cos * span, oy: -sin * span, r },
+          { ox: cos * span, oy: sin * span, r },
+        ],
+        outerR: span + r,
+      };
+    }
+    if (luckyShape === 'freeform') {
+      const ax = -sin;
+      const ay = cos;
+      return {
+        discs: [
+          { ox: -ax * 0.13 * s, oy: -ay * 0.13 * s, r: s * 0.21 },
+          { ox: ax * 0.1 * s, oy: ay * 0.1 * s, r: s * 0.26 },
+        ],
+        outerR: 0.36 * s,
+      };
+    }
+    if (luckyShape === 'palmStone') {
+      const pRad = ((rotDeg - 48) * Math.PI) / 180;
+      const px = Math.cos(pRad);
+      const py = Math.sin(pRad);
+      const span = s * 0.12;
+      const r = s * 0.245;
+      return {
+        discs: [
+          { ox: -px * span, oy: -py * span, r },
+          { ox: px * span, oy: py * span, r },
+        ],
+        outerR: span + r,
+      };
+    }
+    if (luckyShape === 'acorn') {
+      const ax = -sin;
+      const ay = cos;
+      return {
+        discs: [
+          { ox: -ax * 0.11 * s, oy: -ay * 0.11 * s, r: s * 0.25 },
+          { ox: ax * 0.13 * s, oy: ay * 0.13 * s, r: s * 0.215 },
+        ],
+        outerR: 0.36 * s,
+      };
+    }
+    if (luckyShape === 'leaf') {
+      const ax = -sin;
+      const ay = cos;
+      return {
+        discs: [
+          { ox: -ax * 0.13 * s, oy: -ay * 0.13 * s, r: s * 0.22 },
+          { ox: ax * 0.11 * s, oy: ay * 0.11 * s, r: s * 0.24 },
+        ],
+        outerR: 0.35 * s,
+      };
+    }
     const r =
       luckyShape === 'donut'
         ? s * 0.36
+        : luckyShape === 'clamShell'
+        ? s * 0.35
         : luckyShape === 'flower' || luckyShape === 'hexagram'
         ? s * 0.35
         : luckyShape === 'heart' || luckyShape === 'star'
         ? s * 0.345
-        : luckyShape === 'sphere' || luckyShape === 'cube'
+        : luckyShape === 'cube'
         ? s * 0.335
         : luckyShape === 'skull'
         ? s * 0.33
@@ -877,27 +967,32 @@ interface SpecimenCollageProps {
   hoveredSlotId: string | null;
   selectedSlotId: string | null;
   layoutSeed: number;
+  soundEnabled?: boolean;
+  pourNonce?: number;
   onHoverSlot: (slotId: string | null) => void;
   onSelectSlot: (slotId: string) => void;
 }
 
-export function SpecimenCollage({
+export const SpecimenCollage = memo(function SpecimenCollage({
   slots,
   texture,
   darkMode,
   hoveredSlotId,
   selectedSlotId,
   layoutSeed,
+  soundEnabled = true,
+  pourNonce = 0,
   onHoverSlot,
   onSelectSlot,
 }: SpecimenCollageProps) {
   const [sessionLuckySalt] = useState(() => Math.floor(Math.random() * 100000));
   const [hoveredLucky, setHoveredLucky] = useState<LuckyShapeKey | null>(null);
+  const lastPourNonceRef = useRef(pourNonce);
 
-  // Preload all Rough, Smooth, and rare carved Lucky specimen drawings immediately on mount
+  // Preload active finish eagerly and queue the opposite finish during idle time
   useEffect(() => {
-    preloadAllSpecimenAssets();
-  }, []);
+    preloadSpecimenAssets(texture);
+  }, [texture]);
 
   // Roll strictly 0 or 1 rare lucky carved "shiny" stone per load/shuffle (persists across texture/colour edits)
   const luckyPick = useMemo(
@@ -927,6 +1022,38 @@ export function SpecimenCollage({
     () => resolveTinyChips(packedNodes, slots, texture, layoutSeed),
     [packedNodes, slots, texture, layoutSeed]
   );
+
+  // Trigger dish-accurate ASMR crystal pour sound when the user shuffles, loads, or resets
+  useEffect(() => {
+    if (pourNonce === lastPourNonceRef.current) return;
+    lastPourNonceRef.current = pourNonce;
+    if (!soundEnabled) return;
+
+    const stoneSounds = packedNodes.map((node, index) => ({
+      x: node.x,
+      size: node.size,
+      delayMs: Math.round(50 + (1 - node.y / 100) * 260 + (index % 4) * 24),
+    }));
+    const chipSounds = chips.map((chip, index) => ({
+      x: chip.x,
+      size: chip.size,
+      delayMs: Math.round(280 + index * 38),
+    }));
+
+    const luckyIdx = packedNodes.findIndex((n) => Boolean(n.luckyShape));
+    const luckyNode = luckyIdx >= 0 ? packedNodes[luckyIdx] : null;
+
+    playCrystalPour({
+      stones: stoneSounds,
+      chips: chipSounds,
+      texture,
+      hasLucky: Boolean(luckyNode),
+      luckyX: luckyNode?.x ?? 50,
+      luckyDelayMs: luckyNode
+        ? Math.round(50 + (1 - luckyNode.y / 100) * 260 + (luckyIdx % 4) * 24)
+        : 260,
+    });
+  }, [pourNonce, soundEnabled, packedNodes, chips, texture]);
 
   const items = useMemo(() => {
     return packedNodes.map((node) => {
@@ -1027,9 +1154,17 @@ export function SpecimenCollage({
                 onHoverSlot(null);
                 if (luckyShape) setHoveredLucky(null);
               }}
-              onClick={() => onSelectSlot(slot.slotId)}
+              onClick={() => {
+                if (soundEnabled) {
+                  playCrystalTap(texture, {
+                    x: node.x,
+                    isLucky: Boolean(luckyShape),
+                  });
+                }
+                onSelectSlot(slot.slotId);
+              }}
               aria-label={`Inspect or replace ${labelName} (${slot.label})`}
-              className="group absolute focus-visible:outline-none"
+              className="group absolute rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
               style={{
                 left: `${node.x}%`,
                 top: `${node.y}%`,
@@ -1078,6 +1213,7 @@ export function SpecimenCollage({
                     darkMode={darkMode}
                     luckyShape={luckyShape}
                     roughAssetOverride={node.roughAssetOverride}
+                    decorative
                   />
 
                   {/* Subtle hand-inked sparkle glints identifying a rare lucky carved stone */}
@@ -1134,9 +1270,14 @@ export function SpecimenCollage({
               onMouseLeave={() => onHoverSlot(null)}
               onFocus={() => onHoverSlot(slot.slotId)}
               onBlur={() => onHoverSlot(null)}
-              onClick={() => onSelectSlot(slot.slotId)}
+              onClick={() => {
+                if (soundEnabled) {
+                  playCrystalTap(texture, { x: chip.x, isChip: true });
+                }
+                onSelectSlot(slot.slotId);
+              }}
               aria-label={`Inspect or replace ${gem.name} crystal chip (${slot.label})`}
-              className="group absolute focus-visible:outline-none"
+              className="group absolute rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
               style={{
                 left: `${chip.x}%`,
                 top: `${chip.y}%`,
@@ -1168,6 +1309,7 @@ export function SpecimenCollage({
                   size={Math.max(48, Math.round(chip.size * 9.5))}
                   darkMode={darkMode}
                   chipShape={chip.chipShape}
+                  decorative
                 />
               </div>
             </button>
@@ -1217,4 +1359,4 @@ export function SpecimenCollage({
       </div>
     </div>
   );
-}
+});

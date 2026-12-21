@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowUpRight, Bookmark, Trash2, X } from 'lucide-react';
 import {
   EXAMPLE_PALETTES,
@@ -7,6 +7,7 @@ import {
   getGemById,
   getRelativeLuminance,
 } from '../data/gemstones';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface FavoritesDrawerProps {
   open: boolean;
@@ -28,6 +29,10 @@ export function FavoritesDrawer({
   onDelete,
 }: FavoritesDrawerProps) {
   const [name, setName] = useState('');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useDialogFocus(open, dialogRef, closeBtnRef);
 
   if (!open) return null;
 
@@ -41,10 +46,11 @@ export function FavoritesDrawer({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label="Saved gemstone palettes"
+      aria-labelledby="favorites-drawer-title"
     >
       <button
         type="button"
@@ -56,7 +62,10 @@ export function FavoritesDrawer({
       <aside className="relative z-10 flex h-full w-full max-w-[400px] flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-[#111316]">
         <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
           <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-neutral-950 dark:text-neutral-50">
+            <h2
+              id="favorites-drawer-title"
+              className="font-display text-lg font-bold tracking-tight text-neutral-950 dark:text-neutral-50"
+            >
               Saved palettes
             </h2>
             <p className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -64,6 +73,7 @@ export function FavoritesDrawer({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close saved palettes"
@@ -99,6 +109,7 @@ export function FavoritesDrawer({
           <div className="flex items-center gap-2">
             <input
               type="text"
+              aria-label="Palette name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Name current palette..."
@@ -146,7 +157,8 @@ export function FavoritesDrawer({
                       <button
                         type="button"
                         onClick={() => onLoad(palette)}
-                        title="Load palette"
+                        aria-label={`Load ${palette.name}`}
+                        title={`Load ${palette.name}`}
                         className="inline-flex h-8 items-center gap-1 rounded-md border border-neutral-200 px-2 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-500"
                       >
                         Load
@@ -205,6 +217,7 @@ export function FavoritesDrawer({
                     <button
                       type="button"
                       onClick={() => onLoad(palette)}
+                      aria-label={`Load ${palette.name}`}
                       title={`Load ${palette.name}`}
                       className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-neutral-200 px-2 text-xs font-medium text-neutral-800 transition-colors hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-500"
                     >

@@ -3,6 +3,7 @@ import {
   SpecimenHabit,
   TextureMode,
   getRelativeLuminance,
+  hexToHsl,
   hexToRgb,
   mixHex,
 } from '../data/gemstones';
@@ -47,44 +48,23 @@ export const SMOOTH_IMAGE_SPECS = {
   pent: { src: '/src/assets/images/smooth_sheet_cobble_pent_1797768804716.jpg', half: 'right' },
 } as const satisfies Record<string, SheetSpecimenSource>;
 
-// 15 rare lucky-dip carved "shiny" crystal illustrations (same fine-nib dip-pen ink & 3D contour hatching style!)
+// 22 rare lucky-dip carved "shiny" crystal illustrations (cohesive fine-nib dip-pen ink & mineral textures matching the normal stones)
 type LuckyAssetSpec =
   | { src: string; mode: 'single'; punchCenterHole?: boolean }
   | { src: string; mode: 'half'; half: 'left' | 'right'; punchCenterHole?: boolean };
 
 export const LUCKY_IMAGE_SPECS = {
+  // Stippled matte (4)
   worry: { src: '/src/assets/images/lucky_worry_stone_1797772466737.jpg', mode: 'single' },
-  sphere: { src: '/src/assets/images/lucky_sphere_1797772467034.jpg', mode: 'single' },
   moon: { src: '/src/assets/images/lucky_crescent_moon_1797772466881.jpg', mode: 'single' },
   star: { src: '/src/assets/images/lucky_star_1797772465937.jpg', mode: 'single' },
-  cube: { src: '/src/assets/images/lucky_cube_1797772468767.jpg', mode: 'single' },
-  teardrop: {
-    src: '/src/assets/images/lucky_sheet_teardrop_pyramid_1797772468741.jpg',
-    mode: 'half',
-    half: 'left',
-  },
   pyramid: {
     src: '/src/assets/images/lucky_sheet_teardrop_pyramid_1797772468741.jpg',
     mode: 'half',
     half: 'right',
   },
-  donut: {
-    src: '/src/assets/images/lucky_sheet_donut_heart_1797777998355.jpg',
-    mode: 'half',
-    half: 'left',
-    punchCenterHole: true,
-  },
-  heart: {
-    src: '/src/assets/images/lucky_sheet_donut_heart_1797777998355.jpg',
-    mode: 'half',
-    half: 'right',
-  },
-  mushroom: { src: '/src/assets/images/lucky_mushroom_1797779410703.jpg', mode: 'single' },
-  flower: {
-    src: '/src/assets/images/lucky_sheet_mushroom_flower_1797777999280.jpg',
-    mode: 'half',
-    half: 'right',
-  },
+  // Veined / cracked quartz (4)
+  cube: { src: '/src/assets/images/lucky_cube_1797772468767.jpg', mode: 'single' },
   egg: {
     src: '/src/assets/images/lucky_sheet_egg_hexagram_1797778000694.jpg',
     mode: 'half',
@@ -92,7 +72,67 @@ export const LUCKY_IMAGE_SPECS = {
   },
   hexagram: { src: '/src/assets/images/lucky_hexagram_1797778655081.jpg', mode: 'single' },
   dragon: { src: '/src/assets/images/lucky_dragon_head_1797778000611.jpg', mode: 'single' },
-  skull: { src: '/src/assets/images/lucky_skull_1797779665985.jpg', mode: 'single' },
+  // Dalmatian spotted (4)
+  teardrop: {
+    src: '/src/assets/images/lucky_v2_teardrop_dalm_1797865083689.jpg',
+    mode: 'single',
+  },
+  donut: {
+    src: '/src/assets/images/lucky_v2_donut_dalm_1797865084208.jpg',
+    mode: 'single',
+    punchCenterHole: true,
+  },
+  mushroom: {
+    src: '/src/assets/images/lucky_v2_mushroom_dalm_1797865081614.jpg',
+    mode: 'single',
+  },
+  sleepingCat: {
+    src: '/src/assets/images/lucky_v2_cat_dalm_1797865082383.jpg',
+    mode: 'single',
+  },
+  // Dendritic moss/fern agate (4)
+  heart: {
+    src: '/src/assets/images/lucky_v2_heart_dendrite_1797865099460.jpg',
+    mode: 'single',
+  },
+  palmStone: {
+    src: '/src/assets/images/lucky_v2_palm_dendrite_1797865098670.jpg',
+    mode: 'single',
+  },
+  leaf: {
+    src: '/src/assets/images/lucky_v2_leaf_dendrite_1797865099678.jpg',
+    mode: 'single',
+  },
+  clamShell: {
+    src: '/src/assets/images/lucky_v2_shell_dendrite_1797865102280.jpg',
+    mode: 'single',
+  },
+  // Mottled orbicular flower-jasper (3)
+  acorn: {
+    src: '/src/assets/images/lucky_v2_acorn_mottled_1797865116247.jpg',
+    mode: 'single',
+  },
+  freeform: {
+    src: '/src/assets/images/lucky_v2_freeform_mottled_1797865117914.jpg',
+    mode: 'single',
+  },
+  skull: {
+    src: '/src/assets/images/lucky_v2_skull_mottled_1797865117058.jpg',
+    mode: 'single',
+  },
+  // Banded agate & speckled granite (3)
+  birdSkull: {
+    src: '/src/assets/images/lucky_v2_bird_banded_1797865133476.jpg',
+    mode: 'single',
+  },
+  doubleTerminated: {
+    src: '/src/assets/images/lucky_v2_dt_banded_1797865133452.jpg',
+    mode: 'single',
+  },
+  flower: {
+    src: '/src/assets/images/lucky_v2_flower_speckle_1797865117501.jpg',
+    mode: 'single',
+  },
 } as const satisfies Record<string, LuckyAssetSpec>;
 
 // 4 ultra-clean hand-drawn tiny crystal confetti chip illustrations (2 Smooth, 2 Rough — readable down to ~20px)
@@ -131,7 +171,6 @@ type AssetCacheKey =
 
 export const LUCKY_SHAPE_POOL: LuckyShapeKey[] = [
   'worry',
-  'sphere',
   'moon',
   'star',
   'cube',
@@ -145,11 +184,18 @@ export const LUCKY_SHAPE_POOL: LuckyShapeKey[] = [
   'dragon',
   'hexagram',
   'skull',
+  'doubleTerminated',
+  'birdSkull',
+  'sleepingCat',
+  'clamShell',
+  'freeform',
+  'palmStone',
+  'acorn',
+  'leaf',
 ];
 
 export const LUCKY_SHAPE_LABELS: Record<LuckyShapeKey, string> = {
   worry: 'Lucky Worry Stone',
-  sphere: 'Lucky Crystal Sphere',
   moon: 'Lucky Crescent Moon',
   star: 'Lucky Carved Star',
   cube: 'Lucky Crystal Cube',
@@ -163,6 +209,14 @@ export const LUCKY_SHAPE_LABELS: Record<LuckyShapeKey, string> = {
   dragon: 'Lucky Dragon Head',
   hexagram: 'Lucky Hexagram',
   skull: 'Lucky Crystal Skull',
+  doubleTerminated: 'Lucky Double-Terminated Point',
+  birdSkull: 'Lucky Bird Skull',
+  sleepingCat: 'Lucky Sleeping Cat',
+  clamShell: 'Lucky Clam Shell',
+  freeform: 'Lucky Freeform Stone',
+  palmStone: 'Lucky Palm Stone',
+  acorn: 'Lucky Acorn',
+  leaf: 'Lucky Carved Leaf',
 };
 
 // 12 regular hand-drawn Rough mineral silhouettes interleaved for visual variety
@@ -801,19 +855,100 @@ export function loadChipAsset(shape: ChipShapeKey): Promise<KeyedSpecimenAsset |
   return promise;
 }
 
-export function preloadAllSpecimenAssets(): void {
-  (Object.keys(SPECIMEN_IMAGE_PATHS) as RoughAssetKey[]).forEach((k) => {
-    void loadRoughAsset(k);
-  });
-  (Object.keys(SMOOTH_IMAGE_SPECS) as SmoothShapeKey[]).forEach((s) => {
-    void loadSmoothAsset(s);
-  });
-  (Object.keys(LUCKY_IMAGE_SPECS) as LuckyShapeKey[]).forEach((l) => {
-    void loadLuckyAsset(l);
-  });
-  (Object.keys(CHIP_IMAGE_SPECS) as ChipShapeKey[]).forEach((c) => {
-    void loadChipAsset(c);
-  });
+let idlePreloadScheduled = false;
+
+function scheduleIdlePreload(fn: () => void): void {
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(fn, { timeout: 2500 });
+  } else {
+    window.setTimeout(fn, 900);
+  }
+}
+
+function preloadFinishAssets(finish: TextureMode): void {
+  if (finish === 'rough') {
+    (Object.keys(SPECIMEN_IMAGE_PATHS) as RoughAssetKey[]).forEach((k) => {
+      void loadRoughAsset(k);
+    });
+    void loadChipAsset('splinter');
+    void loadChipAsset('shard');
+  } else {
+    (Object.keys(SMOOTH_IMAGE_SPECS) as SmoothShapeKey[]).forEach((s) => {
+      void loadSmoothAsset(s);
+    });
+    void loadChipAsset('pebble');
+    void loadChipAsset('river');
+  }
+}
+
+// Eagerly preload only the active finish's regular specimens + chips;
+// idle-preload the opposite finish so toggling stays instant without downloading ~45 JPEGs upfront.
+// Rare lucky carvings load on demand when rolled (usually 0 or 1 image instead of 22).
+export function preloadSpecimenAssets(activeTexture: TextureMode): void {
+  preloadFinishAssets(activeTexture);
+  if (!idlePreloadScheduled) {
+    idlePreloadScheduled = true;
+    const other: TextureMode = activeTexture === 'rough' ? 'polished' : 'rough';
+    scheduleIdlePreload(() => preloadFinishAssets(other));
+  }
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = clamp(s, 0, 100) / 100;
+  const ln = clamp(l, 0, 100) / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sn * Math.min(ln, 1 - ln);
+  const f = (n: number) =>
+    Math.round(255 * (ln - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  const toHex = (v: number) => v.toString(16).padStart(2, '0');
+  return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`.toUpperCase();
+}
+
+// Hue-faithful ink, wash, and highlight paper for blacks and deep-dark stones (lum < 0.08).
+// Derives strictly from each stone's own base hue + matrixHex (never neutral blue-grey or contrasting flecks)
+// so warm, plum, forest, sapphire, and slate undertones stay legible in both Light and Dark modes.
+function resolveDeepInkPalette(
+  gem: Gemstone,
+  lum: number,
+  darkMode: boolean
+): { inkHex: string; washHex: string; paperHex: string } {
+  const { h, s, l } = hexToHsl(gem.hex);
+  const inkHex = mixHex(gem.hex, gem.visual.matrixHex, 0.55);
+
+  if (lum < 0.02) {
+    // True blacks: retain velvety charcoal depth while lifting each stone's real undertone
+    const washS = Math.min(28, Math.round(s * 1.45 + 6));
+    const washL = darkMode
+      ? clamp(20 + l * 1.2, 25, 36)
+      : clamp(16 + l * 1.15, 21, 32);
+    const paperS = Math.min(22, Math.round(s * 1.1 + 4));
+    const paperL = darkMode
+      ? clamp(73 + l * 0.7, 76, 84)
+      : clamp(77 + l * 0.75, 80, 88);
+    return {
+      inkHex,
+      washHex: hslToHex(h, washS, washL),
+      paperHex: hslToHex(h, paperS, paperL),
+    };
+  }
+
+  // Deep dark gems (0.02 <= lum < 0.08): preserve full authentic chroma without greying out
+  const washS = Math.min(65, Math.round(s * 0.96));
+  const washL = darkMode
+    ? clamp(20 + l * 0.7, 30, 42)
+    : clamp(16 + l * 0.65, 25, 37);
+  const paperS = Math.min(30, Math.round(s * 0.5));
+  const paperL = darkMode
+    ? clamp(76 + l * 0.25, 78, 85)
+    : clamp(82 + l * 0.22, 84, 90);
+  return {
+    inkHex,
+    washHex: hslToHex(h, washS, washL),
+    paperHex: hslToHex(h, paperS, paperL),
+  };
 }
 
 // Hand-drawn dip-pen ink & soft translucent mineral wash palette (shared identically across Rough & Smooth!)
@@ -833,11 +968,7 @@ function resolveInkPalette(gem: Gemstone, darkMode: boolean): {
       };
     }
     if (lum < 0.08) {
-      return {
-        inkHex: '#0F1216',
-        washHex: mixHex(gem.hex, '#7C8490', 0.42),
-        paperHex: '#D5DAE0',
-      };
+      return resolveDeepInkPalette(gem, lum, true);
     }
     return {
       inkHex: mixHex(gem.hex, '#101317', 0.72),
@@ -862,11 +993,7 @@ function resolveInkPalette(gem: Gemstone, darkMode: boolean): {
     };
   }
   if (lum < 0.08) {
-    return {
-      inkHex: '#101215',
-      washHex: mixHex(gem.hex, '#5E646D', 0.48),
-      paperHex: '#DCDFE3',
-    };
+    return resolveDeepInkPalette(gem, lum, false);
   }
   if (lum < 0.24) {
     return {
@@ -895,10 +1022,15 @@ function buildMonotonePhotoPrint(
 ): HTMLCanvasElement {
   const isRough = texture === 'rough';
   const variantBucket = Math.abs(seed) % 16;
-  const cachePrefix = isRough ? 'rink6' : 'ink4';
+  const cachePrefix = isRough ? 'rink7' : 'ink5';
   const cacheKey = `${cachePrefix}|${asset.key}|${gem.id}|${texture}|${darkMode ? 1 : 0}|${variantBucket}|${resolution}`;
   const cached = printCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    // Refresh insertion order so hot specimens behave as true LRU entries
+    printCache.delete(cacheKey);
+    printCache.set(cacheKey, cached);
+    return cached;
+  }
 
   const { inkHex, washHex, paperHex } = resolveInkPalette(gem, darkMode);
   const inkRgb = hexToRgb(inkHex);
@@ -1025,7 +1157,9 @@ export async function renderSpecimenPhotoToElement(
 ): Promise<boolean> {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const minRes = chipShape ? 96 : 160;
-  const res = Math.max(minRes, Math.min(640, Math.round(displaySize * dpr)));
+  const rawRes = Math.round(displaySize * dpr);
+  // Quantize to 32px buckets so minor viewport/DPR differences reuse cached prints
+  const res = Math.max(minRes, Math.min(640, Math.ceil(rawRes / 32) * 32));
   canvas.width = res;
   canvas.height = res;
   const ctx = canvas.getContext('2d');

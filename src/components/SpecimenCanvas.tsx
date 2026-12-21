@@ -19,6 +19,7 @@ interface SpecimenCanvasProps {
   chipShape?: ChipShapeKey;
   className?: string;
   alt?: string;
+  decorative?: boolean;
 }
 
 export function SpecimenCanvas({
@@ -33,6 +34,7 @@ export function SpecimenCanvas({
   chipShape,
   className = '',
   alt,
+  decorative = false,
 }: SpecimenCanvasProps) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const [failed, setFailed] = useState(false);
@@ -67,8 +69,9 @@ export function SpecimenCanvas({
   if (failed) {
     return (
       <div
-        role="img"
-        aria-label={alt ?? `${gem.name} specimen`}
+        role={decorative ? undefined : 'img'}
+        aria-hidden={decorative ? true : undefined}
+        aria-label={decorative ? undefined : alt ?? `${gem.name} specimen`}
         className={`h-[72%] w-[72%] rounded-full border border-black/10 dark:border-white/15 ${className}`}
         style={{ backgroundColor: gem.hex }}
       />
@@ -78,8 +81,9 @@ export function SpecimenCanvas({
   return (
     <canvas
       ref={ref}
-      role="img"
-      aria-label={alt ?? `${gem.name} ${texture} ${habit} specimen`}
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative ? true : undefined}
+      aria-label={decorative ? undefined : alt ?? `${gem.name} ${texture} ${habit} specimen`}
       className={`block select-none pointer-events-none ${className}`}
       style={{ width: '100%', height: '100%' }}
     />

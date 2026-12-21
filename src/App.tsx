@@ -13,6 +13,8 @@ import {
   Shuffle,
   Sun,
   Unlock,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   DEFAULT_PALETTE_SLOTS,
@@ -32,12 +34,14 @@ import { GemPickerDrawer } from './components/GemPickerDrawer';
 import { ExportModal } from './components/ExportModal';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
 import { Toast } from './components/Toast';
+import { playCrystalPair, playCrystalTap } from './utils/crystalSound';
 
 const STORAGE_KEYS = {
   slots: 'droozy.slots.v1',
   saved: 'droozy.saved.v1',
   texture: 'droozy.texture.v1',
   dark: 'droozy.dark.v1',
+  sound: 'droozy.sound.v1',
 };
 
 function loadInitialSlots(): PaletteSlot[] {
@@ -87,12 +91,25 @@ function loadInitialDark(): boolean {
   return false;
 }
 
+function loadInitialSound(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.sound);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
 export default function App() {
   const [slots, setSlots] = useState<PaletteSlot[]>(loadInitialSlots);
   const [savedPalettes, setSavedPalettes] = useState<SavedPalette[]>(loadInitialSaved);
   const [texture, setTexture] = useState<TextureMode>(loadInitialTexture);
   const [darkMode, setDarkMode] = useState<boolean>(loadInitialDark);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(loadInitialSound);
   const [layoutSeed, setLayoutSeed] = useState(0);
+  const [pourNonce, setPourNonce] = useState(0);
 
   const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
@@ -102,7 +119,16 @@ export default function App() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const infoRef = useRef<HTMLDivElement | null>(null);
+  const infoBtnRef = useRef<HTMLButtonElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!infoOpen) return;
@@ -112,7 +138,10 @@ export default function App() {
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInfoOpen(false);
+      if (e.key === 'Escape') {
+        setInfoOpen(false);
+        infoBtnRef.current?.focus({ preventScroll: true });
+      }
     };
     window.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown);
@@ -207,6 +236,14 @@ export default function App() {
     }
   }, [texture]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.sound, String(soundEnabled));
+    } catch {
+      // ignore
+    }
+  }, [soundEnabled]);
+
   const handleCopy = useCallback(
     async (value: string, label: string) => {
       try {
@@ -229,10 +266,12 @@ export default function App() {
       return shuffleSlots(prev);
     });
     setLayoutSeed((s) => s + 1);
+    setPourNonce((n) => n + 1);
   }, [showToast]);
 
   const handleShuffleShapes = useCallback(() => {
     setLayoutSeed((s) => s + 1);
+    setPourNonce((n) => n + 1);
   }, []);
 
   const handleAddTier = useCallback(() => {
@@ -258,9 +297,10 @@ export default function App() {
       const next = [...prev];
       next.splice(insertAt, 0, newSlot);
       showToast(`Added ${pick.name}`);
+      if (soundEnabled) playCrystalPair(texture);
       return next;
     });
-  }, [showToast]);
+  }, [showToast, soundEnabled, texture]);
 
   const handleRemoveTier = useCallback(() => {
     setSlots((prev) => {
@@ -299,15 +339,37 @@ export default function App() {
     );
   }, []);
 
-  const handleSelectGem = useCallback((slotId: string, gemId: string) => {
-    setSlots((prev) =>
-      prev.map((s) => (s.slotId === slotId ? { ...s, gemId } : s))
-    );
-  }, []);
+  const handleSelectGem = useCallback(
+    (slotId: string, gemId: string) => {
+      setSlots((prev) =>
+        prev.map((s) => (s.slotId === slotId ? { ...s, gemId } : s))
+      );
+      if (soundEnabled) playCrystalTap(texture);
+    },
+    [soundEnabled, texture]
+  );
+
+  const handleSetTexture = useCallback(
+    (next: TextureMode) => {
+      if (next === texture) return;
+      setTexture(next);
+      if (soundEnabled) playCrystalPair(next);
+    },
+    [texture, soundEnabled]
+  );
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (next) playCrystalTap(texture, { isChip: true });
+      return next;
+    });
+  }, [texture]);
 
   const handleResetDefault = useCallback(() => {
     setSlots(DEFAULT_PALETTE_SLOTS);
     setLayoutSeed(0);
+    setPourNonce((n) => n + 1);
     setSelectedSlotId(null);
     showToast('Reset to default palette');
   }, [showToast]);
@@ -332,6 +394,7 @@ export default function App() {
       setSlots(palette.slots.map((s) => ({ ...s })));
       setTexture(palette.texture);
       setLayoutSeed((s) => s + 1);
+      setPourNonce((n) => n + 1);
       setFavoritesOpen(false);
       showToast(`Loaded “${palette.name}”`);
     },
@@ -354,6 +417,7 @@ export default function App() {
         tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
       if (e.key === 'Escape') {
+        setInfoOpen(false);
         setSelectedSlotId(null);
         setExportOpen(false);
         setFavoritesOpen(false);
@@ -368,14 +432,24 @@ export default function App() {
       } else if (e.key === 's' || e.key === 'S') {
         handleShuffleShapes();
       } else if (e.key === 't' || e.key === 'T') {
-        setTexture((prev) => (prev === 'polished' ? 'rough' : 'polished'));
+        handleSetTexture(texture === 'polished' ? 'rough' : 'polished');
       } else if (e.key === 'd' || e.key === 'D') {
         setDarkMode((prev) => !prev);
+      } else if (e.key === 'm' || e.key === 'M') {
+        handleToggleSound();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleShuffle, handleShuffleShapes, exportOpen, favoritesOpen]);
+  }, [
+    handleShuffle,
+    handleShuffleShapes,
+    handleSetTexture,
+    handleToggleSound,
+    texture,
+    exportOpen,
+    favoritesOpen,
+  ]);
 
   const selectedSlot = selectedSlotId
     ? slots.find((s) => s.slotId === selectedSlotId) ?? null
@@ -389,6 +463,13 @@ export default function App() {
         ['--theme-fg' as string]: pageFg,
       }}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-neutral-950 focus:px-3.5 focus:py-2 focus:text-xs focus:font-medium focus:text-white focus:shadow-lg dark:focus:bg-neutral-100 dark:focus:text-neutral-950"
+      >
+        Skip to palette collage
+      </a>
+
       {/* Subtle top-right studio utility actions */}
       <div className="absolute right-6 top-6 z-30 flex items-center gap-4 lg:right-10 lg:top-8">
         <button
@@ -418,6 +499,23 @@ export default function App() {
 
         <button
           type="button"
+          onClick={handleToggleSound}
+          aria-pressed={soundEnabled}
+          aria-label={soundEnabled ? 'Mute crystal sounds' : 'Unmute crystal sounds'}
+          title={soundEnabled ? 'Sound on (M)' : 'Sound off (M)'}
+          className={`theme-border theme-hover-soft flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+            soundEnabled ? '' : 'opacity-60'
+          }`}
+        >
+          {soundEnabled ? (
+            <Volume2 className="h-4 w-4" strokeWidth={1.75} />
+          ) : (
+            <VolumeX className="h-4 w-4" strokeWidth={1.75} />
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setDarkMode((prev) => !prev)}
           className="theme-border theme-hover-soft flex h-9 w-9 items-center justify-center rounded-full border transition-colors"
           aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -437,22 +535,25 @@ export default function App() {
         <aside className="z-20 flex w-full shrink-0 flex-col justify-between px-6 pb-4 pt-6 lg:w-[320px] lg:px-10 lg:py-9 xl:w-[360px]">
           {/* Top-left brand mark + info popover */}
           <div ref={infoRef} className="relative flex w-fit items-center gap-2">
+            <h1 className="m-0 leading-none">
+              <button
+                type="button"
+                onClick={handleResetDefault}
+                title="Reset to default mineral palette"
+                className="whitespace-nowrap font-['Amarna',sans-serif] text-left text-[26px] font-bold leading-[30px] tracking-[0.015em] transition-opacity hover:opacity-70 lg:text-[30px]"
+              >
+                DROOZY
+              </button>
+            </h1>
             <button
-              type="button"
-              onClick={handleResetDefault}
-              title="Reset to default mineral palette"
-              className="whitespace-nowrap font-['Amarna',sans-serif] text-left text-[26px] font-black leading-[30px] tracking-[0.015em] transition-opacity hover:opacity-70 lg:text-[30px]"
-            >
-              DROOZY
-            </button>
-            <button
+              ref={infoBtnRef}
               type="button"
               onClick={() => setInfoOpen((open) => !open)}
               aria-label="About Droozy"
               aria-expanded={infoOpen}
               aria-controls="droozy-info-popover"
               className={`theme-subtle flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-100 ${
-                infoOpen ? 'opacity-100' : 'opacity-70'
+                infoOpen ? 'opacity-100' : 'opacity-80'
               }`}
             >
               <Info className="h-[15px] w-[15px]" strokeWidth={1.75} />
@@ -461,7 +562,7 @@ export default function App() {
             {infoOpen && (
               <div
                 id="droozy-info-popover"
-                role="dialog"
+                role="region"
                 aria-label="About Droozy"
                 className="theme-border absolute left-0 top-full z-40 mt-2.5 w-[264px] rounded-xl border bg-[var(--theme-bg)] px-4 py-3 text-[13px] leading-[1.5] shadow-lg shadow-black/10 dark:shadow-black/40"
               >
@@ -531,7 +632,8 @@ export default function App() {
                         e.stopPropagation();
                         handleCopy(gem.hex, `${gem.name} (${gem.hex})`);
                         setCopiedSlotId(slot.slotId);
-                        window.setTimeout(() => setCopiedSlotId(null), 1000);
+                        if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+                        copiedTimerRef.current = window.setTimeout(() => setCopiedSlotId(null), 1000);
                       }}
                       title={`Copy ${gem.hex}`}
                       aria-label={`Copy ${gem.hex}`}
@@ -549,6 +651,7 @@ export default function App() {
                         e.stopPropagation();
                         handleToggleLock(slot.slotId);
                       }}
+                      aria-pressed={slot.locked}
                       title={slot.locked ? 'Unlock from shuffle' : 'Lock during shuffle'}
                       aria-label={slot.locked ? `Unlock ${gem.name}` : `Lock ${gem.name}`}
                       className={`flex h-7 w-7 items-center justify-center rounded-md transition-opacity ${
@@ -612,7 +715,7 @@ export default function App() {
               >
                 <button
                   type="button"
-                  onClick={() => setTexture('rough')}
+                  onClick={() => handleSetTexture('rough')}
                   aria-pressed={texture === 'rough'}
                   className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                     texture === 'rough'
@@ -624,7 +727,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTexture('polished')}
+                  onClick={() => handleSetTexture('polished')}
                   aria-pressed={texture === 'polished'}
                   className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                     texture === 'polished'
@@ -651,7 +754,12 @@ export default function App() {
         </aside>
 
         {/* Right / center hero stage: circular gemstone specimen collage */}
-        <main className="relative flex flex-1 items-center justify-center px-4 pb-12 pt-4 sm:px-8 lg:px-10 lg:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          aria-label="Crystal specimen collage"
+          className="relative flex flex-1 items-center justify-center px-4 pb-12 pt-4 focus:outline-none sm:px-8 lg:px-10 lg:py-8"
+        >
           <SpecimenCollage
             slots={slots}
             texture={texture}
@@ -659,6 +767,8 @@ export default function App() {
             hoveredSlotId={hoveredSlotId}
             selectedSlotId={selectedSlotId}
             layoutSeed={layoutSeed}
+            soundEnabled={soundEnabled}
+            pourNonce={pourNonce}
             onHoverSlot={setHoveredSlotId}
             onSelectSlot={setSelectedSlotId}
           />

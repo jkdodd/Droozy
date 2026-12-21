@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
 import {
   ExportFormat,
   NamingScheme,
   PaletteSlot,
   TextureMode,
+  generateColorRamp,
   generateExport,
   getGemById,
   getRelativeLuminance,
 } from '../data/gemstones';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ExportModalProps {
   open: boolean;
@@ -41,21 +43,45 @@ export function ExportModal({
 }: ExportModalProps) {
   const [format, setFormat] = useState<ExportFormat>('css');
   const [scheme, setScheme] = useState<NamingScheme>('semantic');
+  const [includeRamp, setIncludeRamp] = useState(false);
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useDialogFocus(open, dialogRef, closeBtnRef);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const output = useMemo(
-    () => generateExport(slots, format, scheme, texture),
-    [slots, format, scheme, texture]
+    () => generateExport(slots, format, scheme, texture, includeRamp),
+    [slots, format, scheme, texture, includeRamp]
   );
+
+  const rampPreviews = useMemo(() => {
+    if (!includeRamp) return null;
+    return slots.map((slot) => {
+      const gem = getGemById(slot.gemId);
+      return { slot, gem, stops: generateColorRamp(gem.hex) };
+    });
+  }, [slots, includeRamp]);
 
   if (!open) return null;
 
   const activeMeta = FORMAT_OPTIONS.find((f) => f.id === format) ?? FORMAT_OPTIONS[0];
 
   const handleCopy = () => {
-    onCopy(output, `${activeMeta.label} tokens`);
+    onCopy(
+      output,
+      includeRamp ? `${activeMeta.label} colour ramps` : `${activeMeta.label} tokens`
+    );
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
+    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
   };
 
   const handleDownload = () => {
@@ -63,7 +89,9 @@ export function ExportModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `droozy-palette.${activeMeta.ext}`;
+    a.download = includeRamp
+      ? `droozy-palette-ramps.${activeMeta.ext}`
+      : `droozy-palette.${activeMeta.ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -72,10 +100,11 @@ export function ExportModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Export design tokens"
+      aria-labelledby="export-modal-title"
     >
       <button
         type="button"
@@ -88,14 +117,19 @@ export function ExportModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
           <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-neutral-950 dark:text-neutral-50">
+            <h2
+              id="export-modal-title"
+              className="font-display text-lg font-bold tracking-tight text-neutral-950 dark:text-neutral-50"
+            >
               Export design tokens
             </h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
               {slots.length} specimens · {texture === 'polished' ? 'Smooth' : 'Rough'} finish
+              {includeRamp ? ' · 11-step ramps' : ''}
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close modal"
@@ -106,39 +140,83 @@ export function ExportModal({
         </div>
 
         {/* Swatch preview strip */}
-        <div className="flex gap-1.5 border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
-          {slots.map((slot) => {
-            const gem = getGemById(slot.gemId);
-            const isLight = getRelativeLuminance(gem.hex) > 0.85;
-            return (
-              <div key={slot.slotId} className="min-w-0 flex-1">
-                <div
-                  className={`h-10 rounded-lg ${
-                    isLight
-                      ? 'border border-neutral-300 dark:border-neutral-600'
-                      : 'border border-black/5 dark:border-white/10'
-                  }`}
-                  style={{ backgroundColor: gem.hex }}
-                  title={`${gem.name} — ${gem.hex}`}
-                />
-                <div className="mt-1.5 truncate text-[11px] font-medium text-neutral-800 dark:text-neutral-200">
-                  {gem.name}
+        <div className="border-b border-neutral-200 px-6 py-4 dark:border-neutral-800">
+          {rampPreviews ? (
+            <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+              {rampPreviews.map(({ slot, gem, stops }) => (
+                <div key={slot.slotId} className="flex items-center gap-3">
+                  <div className="w-28 shrink-0 truncate text-[11px] font-medium text-neutral-800 dark:text-neutral-200">
+                    {gem.name}
+                  </div>
+                  <div className="grid flex-1 grid-cols-11 gap-0.5">
+                    {stops.map((stop) => {
+                      const isVeryLight = getRelativeLuminance(stop.hex) > 0.9;
+                      const dotClass =
+                        getRelativeLuminance(stop.hex) > 0.45
+                          ? 'bg-neutral-900'
+                          : 'bg-white';
+                      return (
+                        <div
+                          key={stop.step}
+                          className={`relative flex h-5 items-center justify-center rounded-[3px] ${
+                            isVeryLight
+                              ? 'border border-neutral-200 dark:border-neutral-700'
+                              : ''
+                          }`}
+                          style={{ backgroundColor: stop.hex }}
+                          title={`${gem.name} ${stop.step} — ${stop.hex}${stop.isBase ? ' (base)' : ''}`}
+                        >
+                          {stop.isBase && (
+                            <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="truncate font-mono text-[10px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                  {gem.hex}
-                </div>
-              </div>
-            );
-          })}
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-1.5">
+              {slots.map((slot) => {
+                const gem = getGemById(slot.gemId);
+                const isLight = getRelativeLuminance(gem.hex) > 0.85;
+                return (
+                  <div key={slot.slotId} className="min-w-0 flex-1">
+                    <div
+                      className={`h-10 rounded-lg ${
+                        isLight
+                          ? 'border border-neutral-300 dark:border-neutral-600'
+                          : 'border border-black/5 dark:border-white/10'
+                      }`}
+                      style={{ backgroundColor: gem.hex }}
+                      title={`${gem.name} — ${gem.hex}`}
+                    />
+                    <div className="mt-1.5 truncate text-[11px] font-medium text-neutral-800 dark:text-neutral-200">
+                      {gem.name}
+                    </div>
+                    <div className="truncate font-mono text-[10px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                      {gem.hex}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Format & Naming selectors */}
+        {/* Format, Naming & Ramp controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-6 py-3 dark:border-neutral-800">
-          <div className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
+          <div
+            role="group"
+            aria-label="Export format"
+            className="flex items-center gap-1 rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800"
+          >
             {FORMAT_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={format === opt.id}
                 onClick={() => setFormat(opt.id)}
                 className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   format === opt.id
@@ -151,25 +229,41 @@ export function ExportModal({
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <label
-              htmlFor="naming-scheme"
-              className="text-xs text-neutral-500 dark:text-neutral-400"
+              htmlFor="include-ramp"
+              className="flex cursor-pointer select-none items-center gap-1.5 text-xs font-medium text-neutral-700 hover:text-neutral-950 dark:text-neutral-300 dark:hover:text-white"
             >
-              Naming
+              <input
+                id="include-ramp"
+                type="checkbox"
+                checked={includeRamp}
+                onChange={(e) => setIncludeRamp(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-neutral-300 accent-neutral-900 dark:border-neutral-600 dark:accent-neutral-100"
+              />
+              Colour ramps
             </label>
-            <select
-              id="naming-scheme"
-              value={scheme}
-              onChange={(e) => setScheme(e.target.value as NamingScheme)}
-              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            >
-              {SCHEME_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="naming-scheme"
+                className="text-xs text-neutral-500 dark:text-neutral-400"
+              >
+                Naming
+              </label>
+              <select
+                id="naming-scheme"
+                value={scheme}
+                onChange={(e) => setScheme(e.target.value as NamingScheme)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+              >
+                {SCHEME_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
