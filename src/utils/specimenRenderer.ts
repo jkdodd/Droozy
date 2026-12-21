@@ -270,10 +270,11 @@ interface KeyedSpecimenAsset {
 }
 
 const rawImagePromises = new Map<string, Promise<HTMLImageElement | null>>();
+const centerSplitCache = new WeakMap<HTMLImageElement, number>();
 const assetCache = new Map<AssetCacheKey, KeyedSpecimenAsset>();
 const assetPromises = new Map<AssetCacheKey, Promise<KeyedSpecimenAsset | null>>();
 const printCache = new Map<string, HTMLCanvasElement>();
-const MAX_PRINT_CACHE = 320;
+const MAX_PRINT_CACHE = 260;
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -308,6 +309,9 @@ function loadRawImage(src: string): Promise<HTMLImageElement | null> {
 
 // Finds the cleanest blank vertical gutter near the middle of a dual-specimen sheet
 function findCenterSplitX(img: HTMLImageElement): number {
+  const cached = centerSplitCache.get(img);
+  if (cached !== undefined) return cached;
+
   const probeW = 320;
   const scale = probeW / Math.max(1, img.naturalWidth);
   const probeH = Math.max(64, Math.round(img.naturalHeight * scale));
@@ -342,7 +346,9 @@ function findCenterSplitX(img: HTMLImageElement): number {
   }
 
   const chosen = blankCols.length > 0 ? blankCols[Math.floor(blankCols.length * 0.5)] : probeW * 0.5;
-  return Math.round((chosen / probeW) * img.naturalWidth);
+  const result = Math.round((chosen / probeW) * img.naturalWidth);
+  centerSplitCache.set(img, result);
+  return result;
 }
 
 // Shared BFS edge flood-fill background removal + tight bounding-box crop at full native crisp ink resolution
@@ -603,7 +609,8 @@ function strengthenRoughOuterOutline(
 }
 
 function extractRoughAsset(key: RoughAssetKey, img: HTMLImageElement): KeyedSpecimenAsset {
-  const maxDim = 1024;
+  // Display canvases cap at 640px (even on 2x Retina & PNG export); keying at 640px cuts BFS work by 2.5x+
+  const maxDim = 640;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
   const w = Math.max(64, Math.round(img.naturalWidth * scale));
   const h = Math.max(64, Math.round(img.naturalHeight * scale));
@@ -624,7 +631,7 @@ function extractRoughAsset(key: RoughAssetKey, img: HTMLImageElement): KeyedSpec
 }
 
 function extractSingleMatchedAsset(cacheKey: AssetCacheKey, img: HTMLImageElement): KeyedSpecimenAsset {
-  const maxDim = 1024;
+  const maxDim = cacheKey.startsWith('chip_') ? 256 : 640;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
   const w = Math.max(64, Math.round(img.naturalWidth * scale));
   const h = Math.max(64, Math.round(img.naturalHeight * scale));
@@ -646,20 +653,23 @@ function extractSplitHalfAsset(
   img: HTMLImageElement,
   half: 'left' | 'right'
 ): KeyedSpecimenAsset {
-  // Keep 100% native pixel resolution for the isolated specimen half so fine dip-pen lines stay razor-sharp
   const splitX = findCenterSplitX(img);
   const sx = half === 'left' ? 0 : splitX;
   const sw = Math.max(64, half === 'left' ? splitX : img.naturalWidth - splitX);
   const sh = Math.max(64, img.naturalHeight);
+  const maxDim = cacheKey.startsWith('chip_') ? 256 : 640;
+  const scale = Math.min(1, maxDim / Math.max(sw, sh));
+  const dw = Math.max(64, Math.round(sw * scale));
+  const dh = Math.max(64, Math.round(sh * scale));
 
   const off = document.createElement('canvas');
-  off.width = sw;
-  off.height = sh;
+  off.width = dw;
+  off.height = dh;
   const ctx = off.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, 0, sw, sh, 0, 0, sw, sh);
+    ctx.drawImage(img, sx, 0, sw, sh, 0, 0, dw, dh);
   }
   return extractKeyedAssetFromCanvas(cacheKey, off);
 }
@@ -856,43 +866,81 @@ export function loadChipAsset(shape: ChipShapeKey): Promise<KeyedSpecimenAsset |
 }
 
 let idlePreloadScheduled = false;
+let luckyWarmupStarted = false;
 
-function scheduleIdlePreload(fn: () => void): void {
+function scheduleIdlePreload(fn: () => void, timeout = 2500): void {
   const win = window as Window & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
   };
   if (typeof win.requestIdleCallback === 'function') {
-    win.requestIdleCallback(fn, { timeout: 2500 });
+    win.requestIdleCallback(fn, { timeout });
   } else {
-    window.setTimeout(fn, 900);
+    window.setTimeout(fn, Math.min(900, timeout));
   }
 }
 
-function preloadFinishAssets(finish: TextureMode): void {
+function preloadFinishAssets(finish: TextureMode): Promise<unknown> {
   if (finish === 'rough') {
-    (Object.keys(SPECIMEN_IMAGE_PATHS) as RoughAssetKey[]).forEach((k) => {
-      void loadRoughAsset(k);
-    });
-    void loadChipAsset('splinter');
-    void loadChipAsset('shard');
-  } else {
-    (Object.keys(SMOOTH_IMAGE_SPECS) as SmoothShapeKey[]).forEach((s) => {
-      void loadSmoothAsset(s);
-    });
-    void loadChipAsset('pebble');
-    void loadChipAsset('river');
+    return Promise.all([
+      ...(Object.keys(SPECIMEN_IMAGE_PATHS) as RoughAssetKey[]).map((k) => loadRoughAsset(k)),
+      loadChipAsset('splinter'),
+      loadChipAsset('shard'),
+    ]);
   }
+  return Promise.all([
+    ...(Object.keys(SMOOTH_IMAGE_SPECS) as SmoothShapeKey[]).map((s) => loadSmoothAsset(s)),
+    loadChipAsset('pebble'),
+    loadChipAsset('river'),
+  ]);
+}
+
+// Immediately preload predicted upcoming lucky rocks so they appear with zero delay on shuffle
+export function preloadLuckyShapes(shapes: LuckyShapeKey[]): void {
+  const unique = Array.from(new Set(shapes));
+  unique.forEach((shape) => {
+    if (!assetCache.has(`lucky_${shape}`) && !assetPromises.has(`lucky_${shape}`)) {
+      scheduleIdlePreload(() => {
+        void loadLuckyAsset(shape);
+      }, 600);
+    }
+  });
+}
+
+// Gently warm remaining lucky carvings one at a time during browser idle slices
+// so deep shuffle sessions stay instant without ever bursting 14MB on initial load
+function startLuckyIdleWarmup(): void {
+  if (luckyWarmupStarted) return;
+  luckyWarmupStarted = true;
+  let idx = 0;
+
+  const step = () => {
+    while (idx < LUCKY_SHAPE_POOL.length) {
+      const shape = LUCKY_SHAPE_POOL[idx++];
+      if (assetCache.has(`lucky_${shape}`) || assetPromises.has(`lucky_${shape}`)) continue;
+      void loadLuckyAsset(shape).finally(() => {
+        scheduleIdlePreload(step, 3000);
+      });
+      return;
+    }
+  };
+
+  scheduleIdlePreload(step, 2000);
 }
 
 // Eagerly preload only the active finish's regular specimens + chips;
-// idle-preload the opposite finish so toggling stays instant without downloading ~45 JPEGs upfront.
-// Rare lucky carvings load on demand when rolled (usually 0 or 1 image instead of 22).
+// once ready, warm the opposite finish and then gently trickle-warm lucky carvings one by one.
 export function preloadSpecimenAssets(activeTexture: TextureMode): void {
-  preloadFinishAssets(activeTexture);
+  const activeReady = preloadFinishAssets(activeTexture);
   if (!idlePreloadScheduled) {
     idlePreloadScheduled = true;
     const other: TextureMode = activeTexture === 'rough' ? 'polished' : 'rough';
-    scheduleIdlePreload(() => preloadFinishAssets(other));
+    void activeReady.finally(() => {
+      scheduleIdlePreload(() => {
+        void preloadFinishAssets(other).finally(() => {
+          startLuckyIdleWarmup();
+        });
+      }, 1500);
+    });
   }
 }
 
@@ -1010,20 +1058,19 @@ function resolveInkPalette(gem: Gemstone, darkMode: boolean): {
   };
 }
 
-// Unified crisp fine-nib dip-pen ink & translucent mineral wash renderer for BOTH Rough crystals & Smooth tumbled stones
-function buildMonotonePhotoPrint(
+// Builds & caches a resolution- and flip-independent colourised base canvas per
+// (asset, gem, texture, darkMode, washVariant) so resizing, flipping, and PNG export are near-instant.
+function getBaseMonotonePrint(
   asset: KeyedSpecimenAsset,
   gem: Gemstone,
   texture: TextureMode,
   darkMode: boolean,
-  flipX: boolean,
-  seed: number,
-  resolution: number
+  seed: number
 ): HTMLCanvasElement {
   const isRough = texture === 'rough';
   const variantBucket = Math.abs(seed) % 16;
-  const cachePrefix = isRough ? 'rink8' : 'ink6';
-  const cacheKey = `${cachePrefix}|${asset.key}|${gem.id}|${texture}|${darkMode ? 1 : 0}|${variantBucket}|${resolution}`;
+  const cachePrefix = isRough ? 'rink9' : 'ink7';
+  const cacheKey = `${cachePrefix}|${asset.key}|${gem.id}|${texture}|${darkMode ? 1 : 0}|${variantBucket}`;
   const cached = printCache.get(cacheKey);
   if (cached) {
     // Refresh insertion order so hot specimens behave as true LRU entries
@@ -1046,11 +1093,9 @@ function buildMonotonePhotoPrint(
     const outImg = compCtx.createImageData(asset.cropW, asset.cropH);
     const out = outImg.data;
     const flipY = isRough && hashUnit(seed, 7) > 0.5;
-    // Slight per-stone wash warmth/depth variation; Rough uses a subtly firmer midStop to match Smooth nib weight
     const midStop = (isRough ? 0.49 : 0.44) + (hashUnit(seed, 13) - 0.5) * 0.08;
     const paperLift = (hashUnit(seed, 17) - 0.5) * 0.1;
 
-    // Gentle directional translucent hand-wash bias (for Smooth, bias stays near top-left sunlit crown)
     const washAng = isRough
       ? hashUnit(seed, 19) * Math.PI * 2
       : ((-135 + (hashUnit(seed, 19) - 0.5) * 40) * Math.PI) / 180;
@@ -1059,39 +1104,39 @@ function buildMonotonePhotoPrint(
 
     const lumLo = isRough ? 0.14 : 0.08;
     const lumHi = isRough ? 0.9 : 0.94;
+    const invMid = 1 / midStop;
+    const invTail = 1 / (1 - midStop);
 
     for (let cy = 0; cy < asset.cropH; cy++) {
       const ny = cy / asset.cropH - 0.5;
+      const dy = flipY ? asset.cropH - 1 - cy : cy;
+      const rowSrc = cy * asset.cropW;
+      const rowDst = dy * asset.cropW;
       for (let cx = 0; cx < asset.cropW; cx++) {
-        const sp = cy * asset.cropW + cx;
+        const sp = rowSrc + cx;
         const a = asset.cropAlpha[sp];
         if (a === 0) continue;
 
-        const dx = flipX ? asset.cropW - 1 - cx : cx;
-        const dy = flipY ? asset.cropH - 1 - cy : cy;
-        const dst = (dy * asset.cropW + dx) * 4;
+        const dst = (rowDst + cx) * 4;
+        const t = smoothstep(lumLo, lumHi, asset.cropLum[sp]);
 
-        // Fixed physical ink luminance curve — Rough edges firm up gently to match Smooth dip-pen line weight
-        const rawLum = asset.cropLum[sp];
-        const t = smoothstep(lumLo, lumHi, rawLum);
-
-        // Subtle organic watercolour wash pool across white paper regions (never blurs or softens ink lines!)
         const nx = cx / asset.cropW - 0.5;
         const gradWash = clamp(0.5 + (nx * washDx + ny * washDy) * 0.72 + paperLift, 0, 1);
-        const tintedPaperR = wshRgb.r + (ppRgb.r - wshRgb.r) * (0.35 + gradWash * 0.65);
-        const tintedPaperG = wshRgb.g + (ppRgb.g - wshRgb.g) * (0.35 + gradWash * 0.65);
-        const tintedPaperB = wshRgb.b + (ppRgb.b - wshRgb.b) * (0.35 + gradWash * 0.65);
+        const pw = 0.35 + gradWash * 0.65;
+        const tintedPaperR = wshRgb.r + (ppRgb.r - wshRgb.r) * pw;
+        const tintedPaperG = wshRgb.g + (ppRgb.g - wshRgb.g) * pw;
+        const tintedPaperB = wshRgb.b + (ppRgb.b - wshRgb.b) * pw;
 
         let r: number;
         let g: number;
         let b: number;
         if (t < midStop) {
-          const u = t / midStop;
+          const u = t * invMid;
           r = inkRgb.r + (wshRgb.r - inkRgb.r) * u;
           g = inkRgb.g + (wshRgb.g - inkRgb.g) * u;
           b = inkRgb.b + (wshRgb.b - inkRgb.b) * u;
         } else {
-          const u = (t - midStop) / (1 - midStop);
+          const u = (t - midStop) * invTail;
           r = wshRgb.r + (tintedPaperR - wshRgb.r) * u;
           g = wshRgb.g + (tintedPaperG - wshRgb.g) * u;
           b = wshRgb.b + (tintedPaperB - wshRgb.b) * u;
@@ -1107,12 +1152,23 @@ function buildMonotonePhotoPrint(
     compCtx.putImageData(outImg, 0, 0);
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = resolution;
-  canvas.height = resolution;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
+  if (printCache.size >= MAX_PRINT_CACHE) {
+    const firstKey = printCache.keys().next().value;
+    if (firstKey) printCache.delete(firstKey);
+  }
+  printCache.set(cacheKey, compCanvas);
+  return compCanvas;
+}
 
+function drawPrintToCanvas(
+  ctx: CanvasRenderingContext2D,
+  basePrint: HTMLCanvasElement,
+  asset: KeyedSpecimenAsset,
+  isRough: boolean,
+  flipX: boolean,
+  seed: number,
+  resolution: number
+): void {
   const stretchX = isRough
     ? 0.94 + hashUnit(seed, 23) * 0.12
     : 0.96 + hashUnit(seed, 23) * 0.08;
@@ -1127,19 +1183,119 @@ function buildMonotonePhotoPrint(
   const dw = effW * fit;
   const dh = effH * fit;
 
+  ctx.clearRect(0, 0, resolution, resolution);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.translate(resolution * 0.5, resolution * 0.5);
-  ctx.drawImage(compCanvas, -dw * 0.5, -dh * 0.5, dw, dh);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.drawImage(basePrint, -dw * 0.5, -dh * 0.5, dw, dh);
   ctx.restore();
+}
 
-  if (printCache.size >= MAX_PRINT_CACHE) {
-    const firstKey = printCache.keys().next().value;
-    if (firstKey) printCache.delete(firstKey);
+function resolveSpecimenTarget(
+  texture: TextureMode,
+  seed: number,
+  luckyShape?: LuckyShapeKey,
+  roughAssetOverride?: RoughAssetKey,
+  chipShape?: ChipShapeKey
+): {
+  cacheKey: AssetCacheKey;
+  effectiveTexture: TextureMode;
+  flipX: boolean;
+  load: () => Promise<KeyedSpecimenAsset | null>;
+} {
+  const flipX = seed % 2 === 1;
+
+  if (chipShape) {
+    const chipTexture: TextureMode =
+      chipShape === 'pebble' || chipShape === 'river' ? 'polished' : 'rough';
+    return {
+      cacheKey: `chip_${chipShape}`,
+      effectiveTexture: chipTexture,
+      flipX,
+      load: () => loadChipAsset(chipShape),
+    };
   }
-  printCache.set(cacheKey, canvas);
-  return canvas;
+
+  if (luckyShape) {
+    return {
+      cacheKey: `lucky_${luckyShape}`,
+      effectiveTexture: 'polished',
+      flipX: false,
+      load: () => loadLuckyAsset(luckyShape),
+    };
+  }
+
+  if (texture === 'polished') {
+    const shape = getSmoothShapeForSeed(seed);
+    return {
+      cacheKey: `smooth_${shape}`,
+      effectiveTexture: texture,
+      flipX,
+      load: () => loadSmoothAsset(shape),
+    };
+  }
+
+  const key = roughAssetOverride ?? getRoughAssetKeyForSeed(seed);
+  return {
+    cacheKey: key,
+    effectiveTexture: texture,
+    flipX,
+    load: () => loadRoughAsset(key),
+  };
+}
+
+function paintAssetToElement(
+  canvas: HTMLCanvasElement,
+  asset: KeyedSpecimenAsset,
+  gem: Gemstone,
+  effectiveTexture: TextureMode,
+  flipX: boolean,
+  seed: number,
+  displaySize: number,
+  darkMode: boolean,
+  chipShape?: ChipShapeKey
+): boolean {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const minRes = chipShape ? 96 : 160;
+  const rawRes = Math.round(displaySize * dpr);
+  const res = Math.max(minRes, Math.min(640, Math.ceil(rawRes / 32) * 32));
+  if (canvas.width !== res) canvas.width = res;
+  if (canvas.height !== res) canvas.height = res;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const basePrint = getBaseMonotonePrint(asset, gem, effectiveTexture, darkMode, seed);
+  drawPrintToCanvas(ctx, basePrint, asset, effectiveTexture === 'rough', flipX, seed, res);
+  return true;
+}
+
+// Synchronous fast-path: paints on the exact same frame whenever the keyed asset is already cached.
+export function renderSpecimenSync(
+  canvas: HTMLCanvasElement,
+  gem: Gemstone,
+  texture: TextureMode,
+  seed: number,
+  displaySize: number,
+  darkMode: boolean,
+  luckyShape?: LuckyShapeKey,
+  roughAssetOverride?: RoughAssetKey,
+  chipShape?: ChipShapeKey
+): boolean {
+  const target = resolveSpecimenTarget(texture, seed, luckyShape, roughAssetOverride, chipShape);
+  const asset = assetCache.get(target.cacheKey);
+  if (!asset) return false;
+  return paintAssetToElement(
+    canvas,
+    asset,
+    gem,
+    target.effectiveTexture,
+    target.flipX,
+    seed,
+    displaySize,
+    darkMode,
+    chipShape
+  );
 }
 
 export async function renderSpecimenPhotoToElement(
@@ -1155,57 +1311,45 @@ export async function renderSpecimenPhotoToElement(
   roughAssetOverride?: RoughAssetKey,
   chipShape?: ChipShapeKey
 ): Promise<boolean> {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const minRes = chipShape ? 96 : 160;
-  const rawRes = Math.round(displaySize * dpr);
-  // Quantize to 32px buckets so minor viewport/DPR differences reuse cached prints
-  const res = Math.max(minRes, Math.min(640, Math.ceil(rawRes / 32) * 32));
-  canvas.width = res;
-  canvas.height = res;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return false;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  const flipX = seed % 2 === 1;
-
-  if (chipShape) {
-    const asset = await loadChipAsset(chipShape);
-    if (!asset || isCancelled()) return false;
-    // Match finish naturally: Smooth chips ('pebble', 'river') use Smooth wash; Rough chips ('splinter', 'shard') use firmer Rough curve
-    const chipTexture: TextureMode =
-      chipShape === 'pebble' || chipShape === 'river' ? 'polished' : 'rough';
-    const src = buildMonotonePhotoPrint(asset, gem, chipTexture, darkMode, flipX, seed, res);
-    ctx.clearRect(0, 0, res, res);
-    ctx.drawImage(src, 0, 0, res, res);
-    return true;
-  }
-
-  if (luckyShape) {
-    const asset = await loadLuckyAsset(luckyShape);
-    if (!asset || isCancelled()) return false;
-    // Render carved shiny stones through the exact Smooth ink-to-wash pipeline (matched nib weight & crisp top-left light)
-    const src = buildMonotonePhotoPrint(asset, gem, 'polished', darkMode, false, seed, res);
-    ctx.clearRect(0, 0, res, res);
-    ctx.drawImage(src, 0, 0, res, res);
-    return true;
-  }
-
-  if (texture === 'polished') {
-    const shape = getSmoothShapeForSeed(seed);
-    const asset = await loadSmoothAsset(shape);
-    if (!asset || isCancelled()) return false;
-    const src = buildMonotonePhotoPrint(asset, gem, texture, darkMode, flipX, seed, res);
-    ctx.clearRect(0, 0, res, res);
-    ctx.drawImage(src, 0, 0, res, res);
-    return true;
-  }
-
-  const key = roughAssetOverride ?? getRoughAssetKeyForSeed(seed);
-  const asset = await loadRoughAsset(key);
+  const target = resolveSpecimenTarget(texture, seed, luckyShape, roughAssetOverride, chipShape);
+  const cached = assetCache.get(target.cacheKey);
+  const asset = cached ?? (await target.load());
   if (!asset || isCancelled()) return false;
-  const src = buildMonotonePhotoPrint(asset, gem, texture, darkMode, flipX, seed, res);
-  ctx.clearRect(0, 0, res, res);
-  ctx.drawImage(src, 0, 0, res, res);
-  return true;
+  return paintAssetToElement(
+    canvas,
+    asset,
+    gem,
+    target.effectiveTexture,
+    target.flipX,
+    seed,
+    displaySize,
+    darkMode,
+    chipShape
+  );
+}
+
+export async function renderSpecimenToCanvas(
+  gem: Gemstone,
+  texture: TextureMode,
+  seed: number,
+  resolution: number,
+  darkMode: boolean,
+  luckyShape?: LuckyShapeKey,
+  roughAssetOverride?: RoughAssetKey,
+  chipShape?: ChipShapeKey
+): Promise<HTMLCanvasElement | null> {
+  const target = resolveSpecimenTarget(texture, seed, luckyShape, roughAssetOverride, chipShape);
+  const asset = assetCache.get(target.cacheKey) ?? (await target.load());
+  if (!asset) return null;
+
+  const minRes = chipShape ? 96 : 160;
+  const res = Math.max(minRes, Math.min(640, Math.ceil(resolution / 32) * 32));
+  const out = document.createElement('canvas');
+  out.width = res;
+  out.height = res;
+  const ctx = out.getContext('2d');
+  if (!ctx) return null;
+  const basePrint = getBaseMonotonePrint(asset, gem, target.effectiveTexture, darkMode, seed);
+  drawPrintToCanvas(ctx, basePrint, asset, target.effectiveTexture === 'rough', target.flipX, seed, res);
+  return out;
 }

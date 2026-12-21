@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   PaletteSlot,
   SpecimenHabit,
   TextureMode,
+  getContrastRatio,
   getGemById,
   getRelativeLuminance,
   hexToRgba,
@@ -17,7 +18,9 @@ import {
   RoughAssetKey,
   getRoughAssetKeyForSeed,
   getSmoothShapeForSeed,
+  preloadLuckyShapes,
   preloadSpecimenAssets,
+  renderSpecimenToCanvas,
 } from '../utils/specimenRenderer';
 import { playCrystalPour, playCrystalTap } from '../utils/crystalSound';
 
@@ -960,6 +963,17 @@ function resolveTightNonOverlappingLayout(
   return nodes;
 }
 
+export interface CollageExportOptions {
+  bgHex: string;
+  fgHex: string;
+  includeLegend: boolean;
+  transparent: boolean;
+}
+
+export interface SpecimenCollageHandle {
+  renderCollageCanvas: (opts: CollageExportOptions) => Promise<HTMLCanvasElement>;
+}
+
 interface SpecimenCollageProps {
   slots: PaletteSlot[];
   texture: TextureMode;
@@ -973,26 +987,62 @@ interface SpecimenCollageProps {
   onSelectSlot: (slotId: string) => void;
 }
 
-export const SpecimenCollage = memo(function SpecimenCollage({
-  slots,
-  texture,
-  darkMode,
-  hoveredSlotId,
-  selectedSlotId,
-  layoutSeed,
-  soundEnabled = true,
-  pourNonce = 0,
-  onHoverSlot,
-  onSelectSlot,
-}: SpecimenCollageProps) {
+function drawFourPointSparkle(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, -radius);
+  ctx.quadraticCurveTo(radius * 0.14, -radius * 0.14, radius, 0);
+  ctx.quadraticCurveTo(radius * 0.14, radius * 0.14, 0, radius);
+  ctx.quadraticCurveTo(-radius * 0.14, radius * 0.14, -radius, 0);
+  ctx.quadraticCurveTo(-radius * 0.14, -radius * 0.14, 0, -radius);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+export const SpecimenCollage = memo(
+  forwardRef<SpecimenCollageHandle, SpecimenCollageProps>(function SpecimenCollage(
+    {
+      slots,
+      texture,
+      darkMode,
+      hoveredSlotId,
+      selectedSlotId,
+      layoutSeed,
+      soundEnabled = true,
+      pourNonce = 0,
+      onHoverSlot,
+      onSelectSlot,
+    },
+    ref
+  ) {
   const [sessionLuckySalt] = useState(() => Math.floor(Math.random() * 100000));
   const [hoveredLucky, setHoveredLucky] = useState<LuckyShapeKey | null>(null);
   const lastPourNonceRef = useRef(pourNonce);
 
-  // Preload active finish eagerly and queue the opposite finish during idle time
+  // Preload active finish eagerly; trickle-warm opposite finish and lucky pool during idle time
   useEffect(() => {
     preloadSpecimenAssets(texture);
   }, [texture]);
+
+  // Deterministically peek ahead at upcoming shuffles and warm those exact lucky carvings early
+  // so they drop in on the exact same frame as every other stone (zero pop-in delay).
+  useEffect(() => {
+    const upcoming: LuckyShapeKey[] = [];
+    for (let offset = 0; offset <= 25; offset++) {
+      const pick = rollLuckyShiny(sessionLuckySalt, layoutSeed + offset);
+      if (pick) upcoming.push(pick.shape);
+    }
+    if (upcoming.length > 0) preloadLuckyShapes(upcoming);
+  }, [sessionLuckySalt, layoutSeed]);
 
   // Roll strictly 0 or 1 rare lucky carved "shiny" stone per load/shuffle (persists across texture/colour edits)
   const luckyPick = useMemo(
@@ -1090,6 +1140,234 @@ export const SpecimenCollage = memo(function SpecimenCollage({
       };
     });
   }, [packedNodes, slots, darkMode, layoutSeed, translucentMap]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      async renderCollageCanvas({ bgHex, fgHex, includeLegend, transparent }) {
+        if (includeLegend && 'fonts' in document) {
+          try {
+            await document.fonts.ready;
+          } catch {
+            // proceed with fallback system fonts if font readiness fails
+          }
+        }
+
+        const width = 1600;
+        const dishSize = includeLegend ? 1420 : 1500;
+        const dishOffsetX = (width - dishSize) * 0.5;
+        const dishOffsetY = includeLegend ? 44 : 50;
+        const legendRows = slots.length > 6 ? 2 : 1;
+        const height = includeLegend ? (legendRows === 2 ? 1890 : 1780) : 1600;
+
+        const out = document.createElement('canvas');
+        out.width = width;
+        out.height = height;
+        const ctx = out.getContext('2d');
+        if (!ctx) return out;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // Background
+        if (!transparent) {
+          ctx.fillStyle = bgHex;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        // Dotted circular orbit ring echoing the live SVG ring
+        const orbitCx = dishOffsetX + dishSize * 0.5;
+        const orbitCy = dishOffsetY + dishSize * 0.5;
+        const orbitR = dishSize * 0.41;
+        const dotCount = 178;
+        ctx.save();
+        ctx.fillStyle = fgHex;
+        ctx.globalAlpha = 0.34;
+        const dotRadius = dishSize * 0.00145;
+        for (let i = 0; i < dotCount; i++) {
+          const ang = (i / dotCount) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(
+            orbitCx + Math.cos(ang) * orbitR,
+            orbitCy + Math.sin(ang) * orbitR,
+            dotRadius,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Render all specimen prints & chips at crisp high resolution in parallel
+        const stonePromises = items.map(async (item) => {
+          const drawPx = (item.node.size / 100) * dishSize;
+          const canvas = await renderSpecimenToCanvas(
+            item.gem,
+            texture,
+            item.seed,
+            Math.max(240, Math.round(drawPx * 1.15)),
+            darkMode,
+            item.luckyShape,
+            item.node.roughAssetOverride
+          );
+          return { item, canvas, drawPx };
+        });
+
+        const chipPromises = chips.map(async (chip) => {
+          const slot = slots[chip.slotIndex] ?? slots[0];
+          const gem = getGemById(slot.gemId);
+          const drawPx = (chip.size / 100) * dishSize;
+          const canvas = await renderSpecimenToCanvas(
+            gem,
+            texture,
+            chip.seed,
+            Math.max(128, Math.round(drawPx * 1.5)),
+            darkMode,
+            undefined,
+            undefined,
+            chip.chipShape
+          );
+          return { chip, canvas, drawPx };
+        });
+
+        const [renderedStones, renderedChips] = await Promise.all([
+          Promise.all(stonePromises),
+          Promise.all(chipPromises),
+        ]);
+
+        const drawStone = ({
+          item,
+          canvas,
+          drawPx,
+        }: (typeof renderedStones)[number]) => {
+          if (!canvas) return;
+          const cx = dishOffsetX + (item.node.x / 100) * dishSize;
+          const cy = dishOffsetY + (item.node.y / 100) * dishSize;
+          const innerPad = drawPx * 0.02;
+          const imgSize = drawPx - innerPad * 2;
+          const isSemiOpaque = item.semiOpaque !== undefined;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((item.node.rot * Math.PI) / 180);
+          ctx.globalAlpha = item.semiOpaque ?? 1;
+          if (isSemiOpaque && !darkMode && !transparent) {
+            ctx.globalCompositeOperation = 'multiply';
+          }
+          ctx.drawImage(canvas, -imgSize * 0.5, -imgSize * 0.5, imgSize, imgSize);
+
+          if (item.luckyShape) {
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 0.85;
+            const bigR = Math.min(26, Math.max(14, imgSize * 0.068));
+            const smR = Math.min(18, Math.max(10, imgSize * 0.048));
+            drawFourPointSparkle(ctx, imgSize * 0.45, -imgSize * 0.39, bigR, fgHex);
+            drawFourPointSparkle(ctx, -imgSize * 0.41, imgSize * 0.36, smR, fgHex);
+          }
+          ctx.restore();
+        };
+
+        // Match live stacking order: regular stones (10) -> chips (12) -> lucky rock (15)
+        for (const s of renderedStones) {
+          if (!s.item.luckyShape) drawStone(s);
+        }
+        for (const { chip, canvas, drawPx } of renderedChips) {
+          if (!canvas) continue;
+          const cx = dishOffsetX + (chip.x / 100) * dishSize;
+          const cy = dishOffsetY + (chip.y / 100) * dishSize;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((chip.rot * Math.PI) / 180);
+          ctx.drawImage(canvas, -drawPx * 0.5, -drawPx * 0.5, drawPx, drawPx);
+          ctx.restore();
+        }
+        for (const s of renderedStones) {
+          if (s.item.luckyShape) drawStone(s);
+        }
+
+        // Optional editorial palette legend footer
+        if (includeLegend) {
+          const padX = 96;
+          const dividerY = dishOffsetY + dishSize + 24;
+          ctx.save();
+          ctx.strokeStyle = fgHex;
+          ctx.globalAlpha = 0.16;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(padX, dividerY);
+          ctx.lineTo(width - padX, dividerY);
+          ctx.stroke();
+          ctx.restore();
+
+          // Brand header row
+          ctx.save();
+          ctx.fillStyle = fgHex;
+          ctx.textBaseline = 'alphabetic';
+          ctx.font = '700 40px "Amarna", ui-sans-serif, system-ui, sans-serif';
+          ctx.fillText('DROOZY', padX, dividerY + 62);
+
+          ctx.globalAlpha = 0.72;
+          ctx.font = '400 21px "Epilogue", ui-sans-serif, system-ui, sans-serif';
+          ctx.textAlign = 'right';
+          const finishLabel = texture === 'polished' ? 'Smooth finish' : 'Rough finish';
+          ctx.fillText(
+            `${finishLabel} · ${slots.length} ${slots.length === 1 ? 'specimen' : 'specimens'}`,
+            width - padX,
+            dividerY + 58
+          );
+          ctx.restore();
+
+          // Swatch grid (1 row for <= 6 gems, 2 balanced rows for 7–9 gems)
+          const cols = legendRows === 2 ? Math.ceil(slots.length / 2) : slots.length;
+          const availW = width - padX * 2;
+          const colW = availW / cols;
+          const startY = dividerY + 124;
+          const rowStep = 94;
+
+          slots.forEach((slot, i) => {
+            const gem = getGemById(slot.gemId);
+            const row = Math.floor(i / cols);
+            const col = i % cols;
+            const x = padX + col * colW;
+            const y = startY + row * rowStep;
+
+            // Swatch circle
+            const r = 16;
+            const cx = x + r;
+            const cy = y + 4;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = gem.hex;
+            ctx.fill();
+
+            const lowContrast = transparent || getContrastRatio(gem.hex, bgHex) < 1.35;
+            ctx.strokeStyle = fgHex;
+            ctx.globalAlpha = lowContrast ? 0.45 : 0.16;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+
+            // Gem name & hex (with light truncation safety)
+            const textX = x + r * 2 + 16;
+            const maxTextW = Math.max(80, colW - (r * 2 + 34));
+            ctx.save();
+            ctx.fillStyle = fgHex;
+            ctx.textBaseline = 'alphabetic';
+            ctx.font = '500 20px "Epilogue", ui-sans-serif, system-ui, sans-serif';
+            ctx.fillText(gem.name, textX, y + 2, maxTextW);
+
+            ctx.globalAlpha = 0.72;
+            ctx.font = '400 17px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.fillText(gem.hex.toUpperCase(), textX, y + 28, maxTextW);
+            ctx.restore();
+          });
+        }
+
+        return out;
+      },
+    }),
+    [items, chips, slots, texture, darkMode]
+  );
 
   const activeSlotId = hoveredSlotId ?? selectedSlotId;
   const activeSlot = activeSlotId ? slots.find((s) => s.slotId === activeSlotId) : null;
@@ -1359,4 +1637,5 @@ export const SpecimenCollage = memo(function SpecimenCollage({
       </div>
     </div>
   );
-});
+  })
+);

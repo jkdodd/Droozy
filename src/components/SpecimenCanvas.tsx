@@ -5,6 +5,7 @@ import {
   LuckyShapeKey,
   RoughAssetKey,
   renderSpecimenPhotoToElement,
+  renderSpecimenSync,
 } from '../utils/specimenRenderer';
 
 interface SpecimenCanvasProps {
@@ -43,7 +44,24 @@ export function SpecimenCanvas({
     let cancelled = false;
     const canvas = ref.current;
     if (!canvas) return;
-    setFailed(false);
+    setFailed((prev) => (prev ? false : prev));
+
+    // Zero-delay synchronous paint whenever the keyed specimen is already in memory
+    if (
+      renderSpecimenSync(
+        canvas,
+        gem,
+        texture,
+        seed,
+        size,
+        darkMode,
+        luckyShape,
+        roughAssetOverride,
+        chipShape
+      )
+    ) {
+      return;
+    }
 
     renderSpecimenPhotoToElement(
       canvas,

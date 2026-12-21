@@ -29,7 +29,7 @@ import {
   getRelativeLuminance,
   shuffleSlots,
 } from './data/gemstones';
-import { SpecimenCollage } from './components/SpecimenCollage';
+import { SpecimenCollage, SpecimenCollageHandle } from './components/SpecimenCollage';
 import { GemPickerDrawer } from './components/GemPickerDrawer';
 import { ExportModal } from './components/ExportModal';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
@@ -120,6 +120,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const infoRef = useRef<HTMLDivElement | null>(null);
   const infoBtnRef = useRef<HTMLButtonElement | null>(null);
+  const collageRef = useRef<SpecimenCollageHandle | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
 
@@ -399,6 +400,19 @@ export default function App() {
       showToast(`Loaded “${palette.name}”`);
     },
     [showToast]
+  );
+
+  const handleRenderCollageImage = useCallback(
+    async (opts: { includeLegend: boolean; transparent: boolean }) => {
+      if (!collageRef.current) return null;
+      return collageRef.current.renderCollageCanvas({
+        bgHex: pageBg,
+        fgHex: pageFg,
+        includeLegend: opts.includeLegend,
+        transparent: opts.transparent,
+      });
+    },
+    [pageBg, pageFg]
   );
 
   const handleDeleteFavorite = useCallback(
@@ -761,6 +775,7 @@ export default function App() {
           className="relative flex flex-1 items-center justify-center px-4 pb-12 pt-4 focus:outline-none sm:px-8 lg:px-10 lg:py-8"
         >
           <SpecimenCollage
+            ref={collageRef}
             slots={slots}
             texture={texture}
             darkMode={effectiveDark}
@@ -803,6 +818,8 @@ export default function App() {
         texture={texture}
         onClose={() => setExportOpen(false)}
         onCopy={handleCopy}
+        onNotify={showToast}
+        onRenderImage={handleRenderCollageImage}
       />
 
       <FavoritesDrawer
