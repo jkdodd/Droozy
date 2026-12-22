@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {spawnSync} from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -35,13 +36,44 @@ export default defineConfig(() => {
                 (m) => m[1]
               )
             );
+            const hasConvert =
+              spawnSync('convert', ['-version'], {stdio: 'ignore'}).status === 0;
+
             fs.mkdirSync(distImages, {recursive: true});
             for (const filename of activeFiles) {
               const from = path.join(srcImages, filename);
               const to = path.join(distImages, filename);
-              if (fs.existsSync(from)) {
-                fs.copyFileSync(from, to);
+              if (!fs.existsSync(from)) continue;
+
+              if (hasConvert && filename.toLowerCase().endsWith('.jpg')) {
+                const maxDim = filename.startsWith('chip_sheet_')
+                  ? '560x560>'
+                  : filename.startsWith('chip_')
+                    ? '280x280>'
+                    : filename.includes('_sheet_')
+                      ? '1280x1280>'
+                      : '680x680>';
+                const res = spawnSync(
+                  'convert',
+                  [
+                    from,
+                    '-strip',
+                    '-resize',
+                    maxDim,
+                    '-quality',
+                    '84',
+                    '-sampling-factor',
+                    '4:2:0',
+                    '-interlace',
+                    'Plane',
+                    to,
+                  ],
+                  {stdio: 'ignore'}
+                );
+                if (res.status === 0) continue;
               }
+
+              fs.copyFileSync(from, to);
             }
           }
 

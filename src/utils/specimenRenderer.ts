@@ -276,6 +276,30 @@ const assetPromises = new Map<AssetCacheKey, Promise<KeyedSpecimenAsset | null>>
 const printCache = new Map<string, HTMLCanvasElement>();
 const MAX_PRINT_CACHE = 260;
 
+// Count how many keyed assets depend on each raw source file so we can drop decoded
+// HTMLImageElement bitmaps from memory as soon as all their halves are keyed.
+const SOURCE_USE_COUNT = new Map<string, number>();
+const registerSourceUse = (src: string) => {
+  SOURCE_USE_COUNT.set(src, (SOURCE_USE_COUNT.get(src) ?? 0) + 1);
+};
+Object.values(SPECIMEN_IMAGE_PATHS).forEach(registerSourceUse);
+Object.values(SMOOTH_IMAGE_SPECS).forEach((s) => registerSourceUse(s.src));
+Object.values(LUCKY_IMAGE_SPECS).forEach((s) => registerSourceUse(s.src));
+Object.values(CHIP_IMAGE_SPECS).forEach((s) => registerSourceUse(s.src));
+
+const extractedKeysBySrc = new Map<string, Set<AssetCacheKey>>();
+function releaseRawImageIfDone(src: string, cacheKey: AssetCacheKey): void {
+  let set = extractedKeysBySrc.get(src);
+  if (!set) {
+    set = new Set();
+    extractedKeysBySrc.set(src, set);
+  }
+  set.add(cacheKey);
+  if (set.size >= (SOURCE_USE_COUNT.get(src) ?? 1)) {
+    rawImagePromises.delete(src);
+  }
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -698,11 +722,13 @@ export function loadRoughAsset(key: RoughAssetKey): Promise<KeyedSpecimenAsset |
   const pending = assetPromises.get(key);
   if (pending) return pending;
 
-  const promise = loadRawImage(SPECIMEN_IMAGE_PATHS[key]).then((img) => {
+  const rawSrc = SPECIMEN_IMAGE_PATHS[key];
+  const promise = loadRawImage(rawSrc).then((img) => {
     if (!img) return null;
     try {
       const asset = extractRoughAsset(key, img);
       assetCache.set(key, asset);
+      releaseRawImageIfDone(rawSrc, key);
       return asset;
     } catch {
       return null;
@@ -727,6 +753,7 @@ export function loadSmoothAsset(shape: SmoothShapeKey): Promise<KeyedSpecimenAss
     try {
       const asset = extractSmoothHalfAsset(shape, img, spec.half);
       assetCache.set(cacheKey, asset);
+      releaseRawImageIfDone(spec.src, cacheKey);
       return asset;
     } catch {
       return null;
@@ -837,6 +864,7 @@ export function loadLuckyAsset(shape: LuckyShapeKey): Promise<KeyedSpecimenAsset
         punchEnclosedCenterHole(asset);
       }
       assetCache.set(cacheKey, asset);
+      releaseRawImageIfDone(spec.src, cacheKey);
       return asset;
     } catch {
       return null;
@@ -864,6 +892,7 @@ export function loadChipAsset(shape: ChipShapeKey): Promise<KeyedSpecimenAsset |
           ? extractSingleMatchedAsset(cacheKey, img)
           : extractSplitHalfAsset(cacheKey, img, spec.half);
       assetCache.set(cacheKey, asset);
+      releaseRawImageIfDone(spec.src, cacheKey);
       return asset;
     } catch {
       return null;
@@ -1151,9 +1180,9 @@ function getBaseMonotonePrint(
           b = wshRgb.b + (tintedPaperB - wshRgb.b) * u;
         }
 
-        out[dst] = Math.round(r);
-        out[dst + 1] = Math.round(g);
-        out[dst + 2] = Math.round(b);
+        out[dst] = (r + 0.5) | 0;
+        out[dst + 1] = (g + 0.5) | 0;
+        out[dst + 2] = (b + 0.5) | 0;
         out[dst + 3] = a;
       }
     }
